@@ -43,6 +43,31 @@ module.exports = async (req, res) => {
       await store.wa.setAuto(on);
       return res.status(200).json({ auto: on });
     }
+    // Teste completo com um número seu: manda a mensagem de primeiro contato
+    // (sem contar no limite nem no horário) e deixa a IA responder o que você mandar.
+    if (body.action === "test-send") {
+      const bp = shared.brazilPhone(body.number);
+      if (!bp.e164) return res.status(400).json({ error: "Número inválido. Use DDD + número." });
+      if ((await evo.connectionState()) !== "open") return res.status(409).json({ error: "O chip não está conectado." });
+      const jid = await evo.whatsappNumber(bp.e164);
+      if (!jid) return res.status(422).json({ error: "Esse número não tem WhatsApp." });
+      const messages = require("../lib/messages.js");
+      const terms = shared.cleanTerms((await store.getTerms()) || {});
+      const lead = { name: "Pousada Teste", category: "Pousada", city: "Itapeva" };
+      let text;
+      try { text = messages.aiConfigured() ? (await messages.generateWithClaude(lead, terms, null)).whatsapp : messages.templateMessages(lead, terms).whatsapp; }
+      catch { text = messages.templateMessages(lead, terms).whatsapp; }
+      text = "[TESTE] Responda como se fosse a pousada para ver o atendimento automático.\n\n" + text;
+      const id = await evo.sendText(jid, text);
+      const key = "teste:" + jid;
+      const at = new Date().toISOString();
+      await store.wa.markOurs(id);
+      await store.wa.mapNumber(jid, key);
+      if (jid !== bp.e164) await store.wa.mapNumber(bp.e164, key);
+      await store.wa.setConv(key, { name: "Teste (" + jid + ")", number: jid, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: at, messages: [{ from: "nos", text, at }] });
+      await store.wa.log({ at, key, name: "Teste", number: jid, result: "teste" });
+      return res.status(200).json({ ok: true, text });
+    }
     if (body.action === "conv-auto") {
       const key = String(body.key || "").slice(0, 300);
       const conv = key && await store.wa.getConv(key);

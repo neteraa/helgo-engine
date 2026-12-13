@@ -587,6 +587,13 @@
     try { await postJson("/api/whatsapp", { action: "conv-auto", key: b.dataset.convAuto, on: b.dataset.on === "1" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }
   });
+  $("waTest").addEventListener("click", async () => {
+    const number = prompt("Número para o teste (DDD + número). Ele recebe a mensagem de primeiro contato; responda como se fosse a pousada.");
+    if (!number) return;
+    $("waError").textContent = "";
+    try { await postJson("/api/whatsapp", { action: "test-send", number }); $("waError").textContent = "Teste enviado. Responda no WhatsApp desse número."; await waRefresh(); }
+    catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
+  });
   $("waRefresh").addEventListener("click", waRefresh);
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
