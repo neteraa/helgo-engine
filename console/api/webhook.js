@@ -31,7 +31,7 @@ function extract(item) {
   const text = m.conversation || (m.extendedTextMessage && m.extendedTextMessage.text) ||
     (m.imageMessage && m.imageMessage.caption) || (m.videoMessage && m.videoMessage.caption) || "";
   const kind = text ? "texto" : (m.audioMessage ? "áudio" : m.imageMessage ? "imagem" : m.videoMessage ? "vídeo" : m.documentMessage ? "documento" : m.stickerMessage ? "figurinha" : "outro");
-  return { id: String(key.id || ""), fromMe: Boolean(key.fromMe), number, text: String(text).slice(0, 4000), kind };
+  return { id: String(key.id || ""), fromMe: Boolean(key.fromMe), number, text: String(text).slice(0, 4000), kind, pushName: String(item.pushName || "").slice(0, 80) };
 }
 
 async function updateContact(key, conv, state) {
@@ -50,8 +50,15 @@ async function updateContact(key, conv, state) {
 async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
-  const key = await store.wa.keyForNumber(msg.number);
-  if (!key) return "número fora da prospecção";
+  let key = await store.wa.keyForNumber(msg.number);
+  if (!key) {
+    // O chip é só para a prospecção: quem escrever primeiro também é atendido
+    // (WA_REPLY_ALL=off volta a responder só os números que contatamos).
+    if (process.env.WA_REPLY_ALL === "off" || msg.fromMe) return "número fora da prospecção";
+    key = "in:" + msg.number;
+    await store.wa.mapNumber(msg.number, key);
+    await store.wa.setConv(key, { name: msg.pushName || ("+" + msg.number), number: msg.number, auto: true, replies: 0, status: "conversando", inbound: true, resumo: "", proximo: "", updatedAt: new Date().toISOString(), messages: [] });
+  }
 
   // Uma conversa por vez: se outra mensagem do mesmo hotel está sendo tratada, espera.
   let locked = false;

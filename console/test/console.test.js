@@ -396,9 +396,17 @@ test("atendimento automático: responde só quem contatamos, passa para a pessoa
       res = mockRes(); await hook(incoming("IN1", "Oi, como funciona?"), res);
       assert.equal(res.body.results[0], "repetida");
 
+      process.env.WA_REPLY_ALL = "off";
       res = mockRes(); await hook(incoming("X9", "Oi", "5511999990000@s.whatsapp.net"), res);
       assert.equal(res.body.results[0], "número fora da prospecção");
       assert.equal(sent.length, 2);
+      delete process.env.WA_REPLY_ALL;
+      // padrão: o chip é só da prospecção, então quem escreve primeiro também é atendido
+      res = mockRes(); await hook(incoming("X10", "Oi, vi o perfil de vocês", "5511999990000@s.whatsapp.net"), res);
+      assert.match(res.body.results[0], /respondida/);
+      assert.equal(sent.length, 3);
+      assert.equal(sent[2].number, "5511999990000");
+      sent.pop();
 
       res = mockRes(); await hook(incoming("IN2", "Topamos! Quando vocês querem vir?"), res);
       assert.match(res.body.results[0], /interessado/);
