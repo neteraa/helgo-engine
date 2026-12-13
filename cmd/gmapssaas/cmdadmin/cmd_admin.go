@@ -3,6 +3,8 @@ package cmdadmin
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 
@@ -18,6 +20,11 @@ var Command = &cli.Command{
 	Name:  "admin",
 	Usage: "Admin tasks",
 	Commands: []*cli.Command{
+		{
+			Name:  "bootstrap",
+			Usage: "Create the initial admin user and API key from environment variables",
+			Action: runBootstrap,
+		},
 		{
 			Name:  "create-user",
 			Usage: "Create or update a user",
@@ -51,6 +58,54 @@ var Command = &cli.Command{
 			Action: runCreateUser,
 		},
 	},
+}
+
+func runBootstrap(ctx context.Context, _ *cli.Command) error {
+	username := "admin"
+	password := os.Getenv("HELGO_BOOTSTRAP_PASSWORD")
+	rawKey := os.Getenv("HELGO_BOOTSTRAP_API_KEY")
+	if password == "" || rawKey == "" {
+		return fmt.Errorf("HELGO_BOOTSTRAP_PASSWORD and HELGO_BOOTSTRAP_API_KEY must be set")
+	}
+	if !strings.HasPrefix(rawKey, "gms_") || len(rawKey) < 40 {
+		return fmt.Errorf("HELGO_BOOTSTRAP_API_KEY has an invalid format")
+	}
+
+	databaseURL := os.Getenv(saas.EnvDatabaseURL)
+	if databaseURL == "" {
+		return fmt.Errorf("%s is required", saas.EnvDatabaseURL)
+	}
+	encryptionKey, err := cryptoext.ParseEncryptionKey(os.Getenv(saas.EnvEncryptionKey))
+	if err != nil {
+		return err
+	}
+	store, err := adminpg.New(ctx, databaseURL, encryptionKey)
+	if err != nil {
+		return fmt.Errorf("failed to connect to database: %w", err)
+	}
+
+	existingUser, err := store.GetUser(ctx, username)
+	if err != nil && err != admin.ErrUserNotFound {
+		return fmt.Errorf("failed to check existing admin: %w", err)
+	}
+	if existingUser == nil {
+		if _, err := store.CreateUser(ctx, username, password); err != nil {
+			return fmt.Errorf("failed to create admin user: %w", err)
+		}
+	} else if err := store.UpdatePassword(ctx, username, password); err != nil {
+		return fmt.Errorf("failed to rotate admin password: %w", err)
+	}
+
+	user, err := store.GetUser(ctx, username)
+	if err != nil {
+		return fmt.Errorf("failed to retrieve admin user: %w", err)
+	}
+	_, err = store.CreateAPIKey(ctx, user.ID, "Helgo Prospector", cryptoext.Sha256Hash(rawKey), rawKey[:12])
+	if err != nil {
+		return fmt.Errorf("failed to create Helgo Prospector API key: %w", err)
+	}
+	fmt.Printf("Bootstrap completed: admin user ready; API key created (prefix %s). Secrets were not printed.\\n", rawKey[:12])
+	return nil
 }
 
 func runCreateUser(ctx context.Context, cmd *cli.Command) error {
