@@ -30,7 +30,7 @@ Nunca grave senhas, tokens ou chaves no Git. A Vercel instala as dependências d
 2. Preencha e confirme as condições da permuta. Campos vazios nunca aparecem nas mensagens.
 3. Busque hotéis e pousadas por cidade.
 4. Em cada lugar, toque em "Preparar mensagens", revise e edite.
-5. WhatsApp: abre a conversa com o texto pronto (só para celulares; fixo não vira WhatsApp).
+5. WhatsApp: abre a conversa com o texto pronto (celular primeiro; se só houver fixo, o botão vira "Tentar WhatsApp no fixo", porque muitos hotéis usam WhatsApp Business no fixo).
 6. Instagram: copia a mensagem e abre o perfil; cole na DM e envie.
 7. Depois de enviar, marque "Contato iniciado". Abrir o canal não marca nada sozinho.
 

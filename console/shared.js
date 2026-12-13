@@ -57,8 +57,9 @@
 
   // Link do WhatsApp com o texto preenchido. Usa, em ordem:
   // 1) link wa.me/api.whatsapp encontrado no site/perfis do lugar;
-  // 2) telefone do Google ou do site, desde que seja celular.
-  // Telefone fixo não gera link: não dá para saber se tem WhatsApp.
+  // 2) telefone do Google ou do site que seja celular;
+  // 3) telefone fixo: muitos hotéis usam WhatsApp Business no fixo, então
+  //    também gera link, marcado como "fixo" para a pessoa conferir.
   function whatsappTarget(lead) {
     const socials = Array.isArray(lead.socials) ? lead.socials : [];
     for (const raw of socials) {
@@ -79,6 +80,10 @@
     for (const p of phones) {
       const bp = brazilPhone(p);
       if (bp.e164 && bp.mobile) return { number: bp.e164, source: p === lead.phone ? "telefone do Google" : "telefone do site" };
+    }
+    for (const p of phones) {
+      const bp = brazilPhone(p);
+      if (bp.e164) return { number: bp.e164, source: "fixo, pode não ter WhatsApp", landline: true };
     }
     return null;
   }

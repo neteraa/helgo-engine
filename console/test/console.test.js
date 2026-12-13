@@ -25,13 +25,17 @@ function withEnv(vars, fn) {
 }
 
 // ---------- shared.js ----------
-test("telefone: celular vira WhatsApp, fixo não", () => {
+test("telefone: celular tem prioridade, fixo vira WhatsApp marcado", () => {
   assert.deepEqual(S.brazilPhone("(15) 99123-4567"), { e164: "5515991234567", mobile: true });
   assert.deepEqual(S.brazilPhone("+55 15 99123-4567"), { e164: "5515991234567", mobile: true });
   assert.equal(S.brazilPhone("(15) 3522-1234").mobile, false);
   assert.equal(S.brazilPhone("015 99123-4567").e164, "5515991234567");
   assert.equal(S.brazilPhone("123").e164, "");
-  assert.equal(S.whatsappTarget({ phone: "(15) 3522-1234" }), null);
+  const fixo = S.whatsappTarget({ phone: "(15) 3522-1234" });
+  assert.equal(fixo.number, "551535221234");
+  assert.equal(fixo.landline, true);
+  assert.equal(S.whatsappTarget({ phone: "" }), null);
+  assert.equal(S.whatsappTarget({ phone: "(15) 99123-4567" }).landline, undefined);
   assert.equal(S.whatsappTarget({ phone: "(15) 99123-4567" }).number, "5515991234567");
   assert.equal(S.whatsappTarget({ phone: "(15) 3522-1234", websitePhones: ["15 99876-5432"] }).number, "5515998765432");
   assert.equal(S.whatsappTarget({ phone: "", socials: ["https://wa.me/5515991112222"] }).number, "5515991112222");

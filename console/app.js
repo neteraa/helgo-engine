@@ -218,7 +218,7 @@
     if (maps) links.push('<a href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">Mapa</a>');
 
     const channels = [];
-    channels.push(wa ? "WhatsApp: " + esc(wa.number) + " (" + esc(wa.source) + ")" : "WhatsApp: nenhum celular encontrado");
+    channels.push(wa ? "WhatsApp: " + esc(wa.number) + " (" + esc(wa.source) + ")" : "WhatsApp: nenhum telefone encontrado");
     channels.push(ig ? "Instagram: @" + esc(ig.handle) : "Instagram: perfil não encontrado");
 
     let html = '<div class="lead" data-key="' + esc(key) + '"><strong>' + esc(name) + "</strong>";
@@ -242,7 +242,7 @@
     const ig = S.instagramProfile(lead);
     let h = '<div class="msgs">';
     h += '<div class="msg"><h4>WHATSAPP</h4><textarea data-edit="whatsapp" data-key="' + esc(key) + '">' + esc(rec.whatsapp || "") + "</textarea>";
-    h += '<div class="msg-actions">' + (wa ? '<button class="wa primary" data-open-wa="' + esc(key) + '">Abrir WhatsApp com a mensagem</button>' : '<span class="muted">Sem celular encontrado. Copie e envie por outro meio.</span>') +
+    h += '<div class="msg-actions">' + (wa ? '<button class="wa primary" data-open-wa="' + esc(key) + '">' + (wa.landline ? "Tentar WhatsApp no fixo" : "Abrir WhatsApp com a mensagem") + "</button>" : '<span class="muted">Sem telefone encontrado. Copie e envie por outro meio.</span>') +
       '<button data-copy="whatsapp" data-key="' + esc(key) + '">Copiar</button></div></div>';
     h += '<div class="msg"><h4>INSTAGRAM (DIRECT)</h4><textarea data-edit="instagramMessage" data-key="' + esc(key) + '">' + esc(rec.instagramMessage || "") + "</textarea>";
     h += '<div class="msg-actions">' + (ig ? '<button class="ig primary" data-open-ig="' + esc(key) + '">Copiar e abrir o perfil</button>' : '<span class="muted">Perfil não encontrado.</span>') +
