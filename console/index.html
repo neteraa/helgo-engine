@@ -23,11 +23,14 @@ label{display:block;font-size:12px;color:#c1d0df;font-weight:700;margin:14px 0 7
 .terms-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.terms-grid .wide{grid-column:1/-1}.check{display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:13px}.check input{width:auto;margin-top:3px}
 details summary{cursor:pointer;font-weight:800}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;position:sticky;top:0;z-index:5;background:#07111ee6;padding:8px 0;backdrop-filter:blur(6px)}.tabs button{background:#101d2d;border:1px solid var(--line);color:#c6d8e8;border-radius:999px;padding:9px 16px;font-weight:800;cursor:pointer;font-size:13px}.tabs button.on{background:var(--green);color:#042218;border-color:var(--green)}.tabs .badge{background:#ffd27a;color:#2a2412;border-radius:999px;padding:1px 7px;margin-left:6px;font-size:11px}
+.statusbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.statusbar span{background:#101d2d;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}.statusbar b{color:#fff}.statusbar .good{border-color:#1b7655;color:#8df0c1}.statusbar .bad{border-color:#7a3a3a;color:#ffb3b3}.statusbar .hot{border-color:#ffd27a;color:#ffd27a}
+.metrics.four{grid-template-columns:repeat(4,1fr)}.cols{display:grid;grid-template-columns:1fr 1.4fr;gap:14px}.box{background:#0b1725;border:1px solid var(--line);border-radius:14px;padding:14px}.box h3{margin:0 0 8px;font-size:15px}.qlist{margin:8px 0 0;padding-left:22px;font-size:13px;max-height:320px;overflow:auto}.qlist li{padding:3px 0}
+.st.na_fila{background:#5a4a1a;color:#ffd27a}
 [data-pane]{display:none}[data-pane].on{display:block}.grid[data-pane].on{display:grid}
 .filters{display:grid;grid-template-columns:2fr 1.4fr 1fr 1fr;gap:8px;margin:10px 0}.filters input,.filters select{padding:9px;font-size:13px}
 .ptable{width:100%;border-collapse:collapse;font-size:13px}.ptable th{text-align:left;color:var(--muted);font-size:11px;font-weight:700;padding:8px 6px;border-bottom:1px solid var(--line)}.ptable td{padding:9px 6px;border-bottom:1px solid #1b2b3d;vertical-align:top}.ptable tr.row:hover td{background:#13253a;cursor:pointer}.ptable a{color:#86c4ff;text-decoration:none}.ptable .wa a{color:#8df0c1}.ptable .tag{font-size:10px;color:var(--muted);display:block}.ptable td.detail{background:#0b1725;padding:4px 14px 14px}
 .st{font-size:11px;padding:3px 8px;border-radius:999px;background:#24354a;white-space:nowrap}.st.contato_iniciado{background:#1b3b62}.st.respondeu{background:#3b3462}.st.interessado{background:#19b879;color:#042218}.st.sem_interesse,.st.nao_contatar{background:#4a2a2a}
-@media(max-width:820px){.filters{grid-template-columns:1fr 1fr}.ptable .hide-m{display:none}}
+@media(max-width:820px){.cols,.metrics.four{grid-template-columns:1fr 1fr}.filters{grid-template-columns:1fr 1fr}.ptable .hide-m{display:none}}
 #login{position:fixed;inset:0;background:#07111ef2;display:none;align-items:center;justify-content:center;z-index:10}#login form{width:min(360px,90vw)}
 @media(max-width:820px){.grid,.msgs,.terms-grid{grid-template-columns:1fr}}@media(max-width:420px){.two{grid-template-columns:1fr}}
 </style></head><body>
@@ -35,6 +38,7 @@ details summary{cursor:pointer;font-weight:800}
 <header><div><div class="brand">HELGO / PROSPECTOR</div><div class="sub">Parcerias de hospedagem por permuta</div></div><div class="hright"><div class="status" id="health">CONECTANDO…</div><button class="link" id="logout" type="button">Sair</button></div></header>
 <main><section class="hero"><h1>Hospedagem por permuta, uma mensagem por hotel.</h1><p>Encontre hotéis, pousadas, hotéis fazenda e resorts, defina as condições da parceria e mande pelo WhatsApp uma mensagem própria para cada um, com o áudio da Aline, um por um ou no disparo automático.</p></section>
 <div id="storageNotice"></div>
+<div class="statusbar" id="statusBar"></div>
 <nav class="tabs" id="tabs"><button data-tab="lugares">Lugares</button><button data-tab="whatsapp">WhatsApp<span class="badge" id="tabHot" hidden></span></button><button data-tab="busca">Nova busca</button><button data-tab="condicoes">Condições da permuta</button></nav>
 <section class="panel" data-pane="lugares"><div class="jobtop"><h2>Lugares encontrados</h2><button class="link" id="placesReload" type="button">Atualizar lista</button></div>
 <div class="metrics"><div class="metric"><b id="pTotal">0</b><span>LUGARES</span></div><div class="metric"><b id="pWa">0</b><span>COM WHATSAPP (CELULAR)</span></div><div class="metric"><b id="pDone">0</b><span>JÁ CONTATADOS</span></div></div>
@@ -49,15 +53,17 @@ details summary{cursor:pointer;font-weight:800}
 <div class="warn" id="termsMissing"></div>
 <label class="check"><input type="checkbox" id="termsConfirmed"> Revisei o propósito e as condições. As mensagens podem usar estas informações.</label>
 <button class="btn" id="termsSave">SALVAR CONDIÇÕES</button><div id="termsMsg"></div></form></details></section>
-<section class="panel" id="waPanel" data-pane="whatsapp"><details id="waDetails" open><summary>WhatsApp automático <span class="pill" id="waStatus">verificando…</span></summary>
-<div class="metrics" style="margin-top:12px"><div class="metric"><b id="waSentToday">0</b><span>ENVIADAS HOJE</span></div><div class="metric"><b id="waReplies">0</b><span>RESPOSTAS AUTOMÁTICAS</span></div><div class="metric"><b id="waHot">0</b><span>INTERESSADOS / PRECISAM DE VOCÊ</span></div><div class="metric"><b id="waQueue">0</b><span>NA FILA DO DISPARO</span></div></div>
-<div id="waQueueInfo" class="muted"></div>
-<div class="muted" style="margin-top:8px">Envia a mensagem revisada direto pelo chip conectado, um lugar por clique. Freios: limite por dia, intervalo aleatório entre envios, horário comercial, sem repetir número e sem falar com quem pediu para não ser contatado.</div>
+<section class="panel" id="waPanel" data-pane="whatsapp"><div class="jobtop"><h2>WhatsApp <span class="pill" id="waStatus">verificando…</span></h2><button class="link" id="waRefresh" type="button">Atualizar</button></div>
+<div class="metrics four"><div class="metric"><b id="waSentToday">0</b><span>ENVIADAS HOJE</span></div><div class="metric"><b id="waQueue">0</b><span>NA FILA</span></div><div class="metric"><b id="waReplies">0</b><span>RESPOSTAS AUTOMÁTICAS</span></div><div class="metric"><b id="waHot">0</b><span>INTERESSADOS / PRECISAM DE VOCÊ</span></div></div>
+<div class="cols"><div class="box"><h3>Fila do disparo</h3><div id="waQueueInfo" class="muted"></div><ol id="waQueueList" class="qlist"></ol><div class="actions"><button type="button" id="waPause">Pausar envios</button><button type="button" id="waQueueClear">Limpar fila</button></div></div>
+<div class="box"><h3>Conversas</h3><div id="waConvs"><div class="muted">Nenhuma conversa ainda.</div></div></div></div>
+<h3 style="margin:18px 0 6px">Histórico de envios</h3><div id="waLog" class="muted"></div>
+<details style="margin-top:16px"><summary>Configurações do chip e testes</summary>
+<div class="muted" style="margin-top:8px">Freios: limite por dia, intervalo aleatório entre envios, horário de envio, sem repetir número e sem falar com quem pediu para não ser contatado.</div>
 <div id="waInfo" class="muted" style="margin-top:8px"></div>
-<div class="actions"><button type="button" id="waConnect">Conectar chip</button><button type="button" id="waPause">Pausar envios</button><button type="button" id="waRefresh">Atualizar</button><button type="button" id="waAuto">Respostas automáticas</button><button type="button" id="waTest">Testar com meu número</button><button type="button" id="waQueueClear">Limpar fila</button></div>
+<div class="actions"><button type="button" id="waConnect">Conectar chip</button><button type="button" id="waAuto">Respostas automáticas</button><button type="button" id="waTest">Testar com meu número</button></div>
 <div id="waAutoInfo" class="muted" style="margin-top:8px"></div>
-<div id="waConvs" style="margin-top:10px"></div>
-<div id="waQr" style="margin-top:10px"></div><h4 style="margin:14px 0 6px">Envios automáticos no WhatsApp</h4><div id="waLog" class="muted"></div><div class="error" id="waError"></div></details></section>
+<div id="waQr" style="margin-top:10px"></div></details><div class="error" id="waError"></div></section>
 <div class="grid" data-pane="busca"><section class="panel"><h2>Nova busca</h2><form id="form">
 <label for="keyword">Segmento (separe por vírgula)</label><input id="keyword" value="hotel, pousada, hotel fazenda, resort" required>
 <label for="city">Cidade ou região</label><input id="city" value="Itapeva, SP, Brasil" placeholder="Ex.: Serra da Mantiqueira, MG ou Gramado, RS" required>

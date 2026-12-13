@@ -10,7 +10,8 @@
     contacts: {},           // chave do lead -> registro
     leads: new Map(),       // chave do lead -> lead
     openJobs: new Set(),
-    wa: { ready: false },   // envio automático disponível (chip conectado)
+    wa: { ready: false },
+    queued: new Set(),   // envio automático disponível (chip conectado)
     polling: new Set()
   };
 
@@ -564,11 +565,23 @@
       if (w.state === "open") $("waQr").innerHTML = "";
       const LOG = { enviado: "1º contato enviado", teste: "teste enviado", resposta_auto: "resposta automática", lida: "lida (sem resposta)", falhou: "falhou", sem_whatsapp: "número sem WhatsApp" };
       const rows = (w.recent || []).map(r => "<tr><td>" + esc(new Date(r.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(r.name || "") + "</td><td>" + esc(LOG[r.result] || r.result) + (r.detail ? " · " + esc(String(r.detail).replace("_", " ")) : "") + "</td></tr>").join("");
-      $("waLog").innerHTML = rows ? '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th align="left">Quando</th><th align="left">Lugar</th><th align="left">O que aconteceu</th></tr>' + rows + "</table>" : "Nenhum envio ainda.";
+      $("waLog").innerHTML = rows ? '<table class="ptable"><tr><th align="left">Quando</th><th align="left">Lugar</th><th align="left">O que aconteceu</th></tr>' + rows + "</table>" : "Nenhum envio ainda.";
       $("waSentToday").textContent = w.count + "/" + w.dailyLimit;
       $("waReplies").textContent = (w.recent || []).filter(r => r.result === "resposta_auto").length;
       $("waQueue").textContent = w.queue || 0;
-      $("waQueueInfo").textContent = w.queue ? "Disparo automático em andamento: próximos " + (w.queueNext || []).join(", ") + (w.paused ? ". PAUSADO." : ". Envia um por vez no horário, respeitando o limite do dia.") : "Fila vazia. Para disparar, abra uma busca e clique em \"Disparo automático para esta busca\".";
+      app.queued = new Set(w.queuedKeys || []);
+      const ni = w.nextInfo || { text: "" };
+      $("waQueueInfo").innerHTML = w.queue ? "<b>" + esc(ni.text.charAt(0).toUpperCase() + ni.text.slice(1)) + ".</b> Sai um por vez, das " + w.startHour + "h às " + w.endHour + "h, até " + w.dailyLimit + " por dia." : "Fila vazia. Para disparar, vá na aba Lugares, filtre e clique em \"Disparo automático para os lugares filtrados\".";
+      $("waQueueList").innerHTML = (w.queueNext || []).map(n => "<li>" + esc(n) + "</li>").join("") + (w.queue > (w.queueNext || []).length ? '<li class="muted">e mais ' + (w.queue - w.queueNext.length) + "…</li>" : "");
+      const hotN = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
+      $("statusBar").innerHTML =
+        '<span class="' + (w.state === "open" ? "good" : "bad") + '">Chip: <b>' + (w.state === "open" ? "conectado" : "desconectado") + "</b></span>" +
+        "<span>Hoje: <b>" + w.count + "/" + w.dailyLimit + "</b> enviados</span>" +
+        "<span>Na fila: <b>" + (w.queue || 0) + "</b>" + (w.queue ? " · " + esc(ni.text) : "") + "</span>" +
+        '<span class="' + (w.auto && w.webhook && w.aiReplies ? "good" : "bad") + '">Respostas automáticas: <b>' + (w.auto && w.webhook && w.aiReplies ? "ligadas" : "desligadas") + "</b></span>" +
+        (w.paused ? '<span class="bad"><b>ENVIOS PAUSADOS</b></span>' : "") +
+        (hotN ? '<span class="hot">Precisam de você: <b>' + hotN + "</b></span>" : "");
+      if (places.list.length) renderPlaces();
       const hot = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
       $("tabHot").hidden = !hot; $("tabHot").textContent = hot;
       $("waHot").textContent = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
@@ -590,10 +603,10 @@
     notes.push("Se você responder um hotel pelo celular, a IA sai daquela conversa.");
     $("waAutoInfo").textContent = notes.join(" ");
     const convs = w.convs || [];
-    if (!convs.length) { $("waConvs").innerHTML = ""; return; }
+    if (!convs.length) { $("waConvs").innerHTML = '<div class="muted">Nenhuma conversa ainda. Quando um hotel responder, aparece aqui.</div>'; return; }
     const order = { precisa_humano: 0, interessado: 1, conversando: 2, aguardando: 3, sem_interesse: 4, nao_contatar: 5 };
     convs.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
-    $("waConvs").innerHTML = "<h4 style=\"margin:6px 0\">Conversas</h4>" + convs.filter(c => c.status !== "aguardando").map(c => {
+    $("waConvs").innerHTML = convs.filter(c => c.status !== "aguardando").map(c => {
       const last = (c.last || []).map(m => "<div class=\"muted\"><b>" + (m.from === "hotel" ? "Hotel" : (m.auto ? "IA" : "Nós")) + ":</b> " + esc(m.text) + "</div>").join("");
       return '<div class="job"><div class="jobtop"><strong>' + esc(c.name || c.key) + '</strong><span class="pill">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
         (c.resumo ? '<div class="muted">' + esc(c.resumo) + "</div>" : "") +
@@ -750,13 +763,14 @@
       $("placesPager").innerHTML = "";
       return;
     }
-    const label = id => (S.CONTACT_STATES.find(s => s.id === id) || {}).label || id;
+    const label = id => id === "na_fila" ? "Na fila do disparo" : ((S.CONTACT_STATES.find(s => s.id === id) || {}).label || id);
     const pages = Math.max(1, Math.ceil(list.length / places.perPage));
     if (places.page >= pages) places.page = pages - 1;
     const start = places.page * places.perPage;
     $("placesBody").innerHTML = list.slice(start, start + places.perPage).map(p => {
       const l = p.lead, wa = S.whatsappTarget(l), ig = S.instagramProfile(l);
-      const st = (app.contacts[p.key] || {}).state || "nao_abordado";
+      let st = (app.contacts[p.key] || {}).state || "nao_abordado";
+      if (app.queued && app.queued.has(p.key) && !S.CONTACTED_STATES.includes(st)) st = "na_fila";
       const waCell = wa ? '<a href="https://wa.me/' + esc(wa.number) + '" target="_blank" rel="noopener noreferrer">+' + esc(wa.number) + "</a>" + (wa.landline ? '<span class="tag">fixo (pode não ter WhatsApp)</span>' : "") : '<span class="muted">—</span>';
       const igCell = ig ? '<a href="' + esc(ig.url) + '" target="_blank" rel="noopener noreferrer">@' + esc(ig.handle) + "</a>" : '<span class="muted">—</span>';
       let row = '<tr class="row" data-place="' + esc(p.key) + '"><td><b>' + esc(S.leadName(l)) + '</b><span class="tag">' + esc(l.category || "") + '</span></td><td class="hide-m">' + esc(cityOf(l)) + '</td><td class="wa">' + waCell + '</td><td class="hide-m">' + igCell + '</td><td><span class="st ' + esc(st) + '">' + esc(label(st)) + "</span></td></tr>";
@@ -802,7 +816,7 @@
       try { tab = localStorage.getItem("hp_tab") || "lugares"; } catch {}
       showTab(document.querySelector('[data-pane="' + tab + '"]') ? tab : "lugares");
       await Promise.all([health(), refresh(), waRefresh()]);
-      if (!timer) timer = setInterval(() => { health(); refresh(); }, 15000);
+      if (!timer) timer = setInterval(() => { health(); refresh(); waRefresh(); }, 15000);
     } catch (e) {
       if (!(e instanceof LoginRequired)) $("jobs").textContent = e.message;
     }

@@ -14,6 +14,20 @@ const dispatch = require("../lib/dispatch.js");
 const { maybeAudio } = dispatch;
 
 
+// Explica em uma frase quando sai o próximo envio da fila.
+function nextInfo(st, cfg, queue, state) {
+  const now = new Date();
+  const h = sender.hourNow(now);
+  if (!queue) return { text: "fila vazia", ok: false };
+  if (state !== "open") return { text: "chip desconectado", ok: false };
+  if (st.paused) return { text: "envios pausados", ok: false };
+  if (st.count >= cfg.dailyLimit) return { text: "limite de hoje atingido, volta amanhã às " + cfg.startHour + "h", ok: false };
+  if (h < cfg.startHour) return { text: "começa hoje às " + cfg.startHour + "h", ok: true };
+  if (h >= cfg.endHour) return { text: "volta amanhã às " + cfg.startHour + "h", ok: true };
+  if (st.nextAt > now.getTime()) return { text: "próximo envio às " + new Date(st.nextAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) + " (pode atrasar até 5 min)", ok: true };
+  return { text: "próximo envio nos próximos minutos", ok: true };
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!auth.requireAuth(req, res)) return;
@@ -23,10 +37,10 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(30), store.wa.queueLen(), store.wa.queuePeek(3)]);
+      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(30), store.wa.queueLen(), store.wa.queuePeek(100)]);
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
