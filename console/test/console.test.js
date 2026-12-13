@@ -1,0 +1,210 @@
+// Testes do painel: node --test test/
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+
+const S = require("../shared.js");
+
+// ---------- helpers de requisição/resposta no formato da Vercel ----------
+function mockRes() {
+  const res = { statusCode: 200, headers: {}, body: undefined };
+  res.setHeader = (k, v) => { res.headers[k.toLowerCase()] = v; };
+  res.status = code => { res.statusCode = code; return res; };
+  res.json = obj => { res.body = obj; return res; };
+  res.send = obj => { res.body = obj; return res; };
+  return res;
+}
+function mockReq({ method = "GET", query = {}, body, cookie = "", headers = {} } = {}) {
+  return { method, query, body, headers: Object.assign({ host: "painel.test", cookie }, headers), socket: { remoteAddress: "1.2.3.4" } };
+}
+function withEnv(vars, fn) {
+  const old = {};
+  for (const k of Object.keys(vars)) { old[k] = process.env[k]; if (vars[k] === undefined) delete process.env[k]; else process.env[k] = vars[k]; }
+  const restore = () => { for (const k of Object.keys(old)) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } };
+  return Promise.resolve().then(fn).finally(restore);
+}
+
+// ---------- shared.js ----------
+test("telefone: celular vira WhatsApp, fixo não", () => {
+  assert.deepEqual(S.brazilPhone("(15) 99123-4567"), { e164: "5515991234567", mobile: true });
+  assert.deepEqual(S.brazilPhone("+55 15 99123-4567"), { e164: "5515991234567", mobile: true });
+  assert.equal(S.brazilPhone("(15) 3522-1234").mobile, false);
+  assert.equal(S.brazilPhone("015 99123-4567").e164, "5515991234567");
+  assert.equal(S.brazilPhone("123").e164, "");
+  assert.equal(S.whatsappTarget({ phone: "(15) 3522-1234" }), null);
+  assert.equal(S.whatsappTarget({ phone: "(15) 99123-4567" }).number, "5515991234567");
+  assert.equal(S.whatsappTarget({ phone: "(15) 3522-1234", websitePhones: ["15 99876-5432"] }).number, "5515998765432");
+  assert.equal(S.whatsappTarget({ phone: "", socials: ["https://wa.me/5515991112222"] }).number, "5515991112222");
+});
+
+test("link do WhatsApp leva o texto", () => {
+  assert.equal(S.whatsappUrl("5515991234567", "Olá, tudo bem?"), "https://wa.me/5515991234567?text=Ol%C3%A1%2C%20tudo%20bem%3F");
+});
+
+test("links raspados só passam se forem http(s)", () => {
+  assert.equal(S.safeUrl("javascript:alert(1)"), "");
+  assert.equal(S.safeUrl("data:text/html,oi"), "");
+  assert.equal(S.safeUrl("hotel.com.br"), "https://hotel.com.br/");
+  assert.equal(S.safeUrl("http://hotel.com.br/x"), "http://hotel.com.br/x");
+});
+
+test("perfil do Instagram", () => {
+  assert.deepEqual(S.instagramProfile({ socials: ["https://www.instagram.com/PousadaSol/?hl=pt"] }), { handle: "pousadasol", url: "https://www.instagram.com/PousadaSol/" });
+  assert.equal(S.instagramProfile({ socials: ["https://instagram.com/p/ABC123/"] }), null);
+  assert.equal(S.instagramProfile({ socials: ["javascript:instagram.com/x"] }), null);
+});
+
+test("condições vazias aparecem como pendentes", () => {
+  const missing = S.missingTerms(S.cleanTerms(S.DEFAULT_TERMS));
+  assert.ok(missing.includes("Quantidade de Reels"));
+  assert.ok(missing.includes("Diárias pedidas"));
+});
+
+// ---------- login ----------
+test("sessão assinada, expira e não aceita adulteração", async () => {
+  await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", PROSPECTOR_SESSION_SECRET: "x" }, () => {
+    const auth = require("../lib/auth.js");
+    const t = auth.createSession(Date.now());
+    assert.ok(auth.verifySession(t));
+    assert.equal(auth.verifySession(t.slice(0, -2) + "AA"), false);
+    assert.equal(auth.verifySession(t, Date.now() + 13 * 3600 * 1000), false);
+    assert.ok(auth.passwordMatches("senha-forte-123"));
+    assert.equal(auth.passwordMatches("errada"), false);
+  });
+});
+
+test("sem senha configurada o painel fica fechado", async () => {
+  await withEnv({ PROSPECTOR_PASSWORD: undefined }, async () => {
+    const handler = require("../api/mapreach.js");
+    const res = mockRes();
+    await handler(mockReq({ query: {} }), res);
+    assert.equal(res.statusCode, 503);
+  });
+});
+
+test("proxy do motor exige login e aceita sessão válida", async () => {
+  const server = http.createServer((req, res) => {
+    assert.equal(req.headers.authorization, "Bearer token-do-motor-1234567890");
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ jobs: [] }));
+  });
+  await new Promise(r => server.listen(0, r));
+  const base = "http://127.0.0.1:" + server.address().port;
+  try {
+    await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", MAPREACH_URL: base, MAPREACH_TOKEN: "token-do-motor-1234567890" }, async () => {
+      const auth = require("../lib/auth.js");
+      const handler = require("../api/mapreach.js");
+      let res = mockRes();
+      await handler(mockReq({ query: {} }), res);
+      assert.equal(res.statusCode, 401);
+      res = mockRes();
+      await handler(mockReq({ query: {}, cookie: "hp_session=" + auth.createSession() }), res);
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(res.body, { jobs: [] });
+      res = mockRes();
+      await handler(mockReq({ query: { id: "../../admin" }, cookie: "hp_session=" + auth.createSession() }), res);
+      assert.equal(res.statusCode, 400);
+      res = mockRes();
+      await handler(mockReq({ method: "POST", body: { action: "cancel", id: "abc" }, cookie: "hp_session=" + auth.createSession(), headers: { origin: "https://outro-site.com" } }), res);
+      assert.equal(res.statusCode, 403);
+    });
+  } finally {
+    server.close();
+  }
+});
+
+test("login certo grava cookie seguro, errado não", async () => {
+  await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", KV_REST_API_URL: undefined, UPSTASH_REDIS_REST_URL: undefined }, async () => {
+    const handler = require("../api/login.js");
+    let res = mockRes();
+    await handler(mockReq({ method: "POST", body: { password: "senha-forte-123" } }), res);
+    assert.equal(res.statusCode, 200);
+    assert.match(res.headers["set-cookie"], /HttpOnly; Secure; SameSite=Strict/);
+    res = mockRes();
+    await handler(mockReq({ method: "POST", body: { password: "nao" } }), res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.headers["set-cookie"], undefined);
+  });
+});
+
+// ---------- site ----------
+test("leitura de site recusa endereços internos", async () => {
+  const site = require("../lib/site.js");
+  for (const ip of ["127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "172.20.0.1", "100.64.0.1", "::1", "fd00::1", "::ffff:127.0.0.1"]) {
+    assert.ok(site.isPrivateIP(ip), ip);
+  }
+  assert.equal(site.isPrivateIP("8.8.8.8"), false);
+  await assert.rejects(site.assertPublicUrl("http://127.0.0.1/"));
+  await assert.rejects(site.assertPublicUrl("http://localhost/"));
+  await assert.rejects(site.assertPublicUrl("file:///etc/passwd"));
+  await assert.rejects(site.assertPublicUrl("http://exemplo.com:8080/"));
+  assert.equal(await site.fetchSiteSummary("http://169.254.169.254/latest/meta-data"), null);
+  const ex = site.extract('<title>Pousada Sol</title><meta name="description" content="Chalés &amp; café"><script>x()</script><p>Perto do centro</p>');
+  assert.equal(ex.title, "Pousada Sol");
+  assert.equal(ex.description, "Chalés & café");
+  assert.match(ex.text, /Perto do centro/);
+  assert.doesNotMatch(ex.text, /x\(\)/);
+});
+
+// ---------- mensagens ----------
+const LEAD = { dataId: "0x1", name: "Pousada Recanto do Sol", category: "Pousada", address: "Rua A, 10, Itapeva - SP", city: "Itapeva", phone: "(15) 99123-4567", website: "", socials: ["https://instagram.com/recantodosol"], rating: 4.8, reviewCount: 120 };
+const TERMS = Object.assign({}, S.DEFAULT_TERMS, { apresentacao: "Sou o Neto, criador de conteúdo do interior de SP.", assinatura: "Neto" });
+
+test("prompt leva só dados públicos e marca campos vazios como 'não mencionar'", () => {
+  const m = require("../lib/messages.js");
+  const content = m.buildUserContent(LEAD, S.cleanTerms(TERMS), null);
+  assert.match(content, /Pousada Recanto do Sol/);
+  assert.match(content, /Quantidade de Reels: \(não definido — não mencionar\)/);
+  assert.match(content, /@recantodosol/);
+  assert.doesNotMatch(content, /4\.8/); // nota do Google fica de fora
+});
+
+test("sem chave da IA, gera mensagens simples e diferentes", async () => {
+  await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", ANTHROPIC_API_KEY: undefined }, async () => {
+    const auth = require("../lib/auth.js");
+    const handler = require("../api/messages.js");
+    let res = mockRes();
+    await handler(mockReq({ method: "POST", body: { lead: LEAD, terms: TERMS, termsConfirmed: false }, cookie: "hp_session=" + auth.createSession() }), res);
+    assert.equal(res.statusCode, 400, "precisa confirmar as condições antes");
+    res = mockRes();
+    await handler(mockReq({ method: "POST", body: { lead: LEAD, terms: TERMS, termsConfirmed: true }, cookie: "hp_session=" + auth.createSession() }), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.source, "modelo");
+    assert.match(res.body.whatsapp, /Pousada Recanto do Sol/);
+    assert.notEqual(res.body.whatsapp, res.body.instagram);
+    assert.doesNotMatch(res.body.whatsapp + res.body.instagram, /\d+ (seguidores|reels|diárias)/i);
+  });
+});
+
+test("com chave da IA, chama a API com saída em JSON e devolve as duas mensagens", async () => {
+  let seen = null;
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", c => { raw += c; });
+    req.on("end", () => {
+      seen = { url: req.url, headers: req.headers, body: JSON.parse(raw) };
+      const out = { whatsapp: "Olá, pessoal da Pousada Recanto do Sol! Sou o Neto e queria propor uma permuta.", instagram: "Oi! Sou o Neto, tenho uma ideia de parceria para a Recanto do Sol. Posso explicar?", dados_usados: ["nome", "cidade"], alertas: [] };
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(out) }], usage: { input_tokens: 10, output_tokens: 10 } }));
+    });
+  });
+  await new Promise(r => server.listen(0, r));
+  try {
+    await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", ANTHROPIC_API_KEY: "chave-de-teste", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + server.address().port, AI_MODEL: undefined }, async () => {
+      const auth = require("../lib/auth.js");
+      const handler = require("../api/messages.js");
+      const res = mockRes();
+      await handler(mockReq({ method: "POST", body: { lead: LEAD, terms: TERMS, termsConfirmed: true }, cookie: "hp_session=" + auth.createSession() }), res);
+      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+      assert.equal(res.body.source, "ia");
+      assert.match(res.body.whatsapp, /Recanto do Sol/);
+      assert.equal(seen.body.model, "claude-opus-5-5");
+      assert.equal(seen.body.output_config.format.type, "json_schema");
+      assert.equal(seen.body.fallbacks, "default");
+      assert.match(String(seen.headers["anthropic-beta"]), /server-side-fallback-2026-07-01/);
+      assert.match(seen.body.system, /Nunca invente/);
+    });
+  } finally {
+    server.close();
+  }
+});

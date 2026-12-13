@@ -1,0 +1,516 @@
+/* Helgo Prospector: painel. Depende de /shared.js (window.HelgoShared). */
+(function () {
+  "use strict";
+  const S = window.HelgoShared;
+  const $ = id => document.getElementById(id);
+
+  const app = {
+    storage: "none",        // "server" quando o registro fica no servidor
+    terms: null,
+    contacts: {},           // chave do lead -> registro
+    leads: new Map(),       // chave do lead -> lead
+    openJobs: new Set(),
+    polling: new Set()
+  };
+
+  // ---------- utilidades ----------
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  class LoginRequired extends Error {}
+
+  async function api(url, options) {
+    const r = await fetch(url, Object.assign({ credentials: "same-origin" }, options || {}));
+    const d = await r.json().catch(() => ({ error: "Resposta inválida" }));
+    if ((r.status === 401 || r.status === 503) && d.login) {
+      showLogin(d.error);
+      throw new LoginRequired(d.error);
+    }
+    if (!r.ok) throw new Error(d.error || "Falha na solicitação");
+    return d;
+  }
+
+  function postJson(url, body) {
+    return api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function statusLabel(s) {
+    return ({ pending: "Na fila", running: "Coletando", paused: "Pausada, pode retomar", completed: "Concluída", interrupted: "Interrompida", cancelled: "Cancelada", failed: "Falhou" })[s] || s || "—";
+  }
+
+  // ---------- login ----------
+  function showLogin(msg) {
+    $("login").style.display = "flex";
+    $("loginError").textContent = msg && !/Faça login/.test(msg) ? msg : "";
+    $("password").focus();
+  }
+
+  $("loginForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    $("loginBtn").disabled = true;
+    $("loginError").textContent = "";
+    try {
+      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("password").value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Não foi possível entrar.");
+      $("password").value = "";
+      $("login").style.display = "none";
+      await boot();
+    } catch (e) {
+      $("loginError").textContent = e.message;
+    } finally {
+      $("loginBtn").disabled = false;
+    }
+  });
+
+  $("logout").addEventListener("click", async () => {
+    await fetch("/api/login", { method: "DELETE" }).catch(() => {});
+    location.reload();
+  });
+
+  // ---------- registro (servidor ou navegador) ----------
+  const LOCAL_TERMS = "hp_terms";
+  const LOCAL_CONTACTS = "hp_contacts";
+
+  async function loadState() {
+    const d = await api("/api/state");
+    app.storage = d.storage;
+    if (d.storage === "server") {
+      app.terms = d.terms;
+      app.contacts = d.contacts || {};
+      $("storageNotice").innerHTML = "";
+    } else {
+      app.terms = JSON.parse(localStorage.getItem(LOCAL_TERMS) || "null");
+      app.contacts = JSON.parse(localStorage.getItem(LOCAL_CONTACTS) || "{}");
+      $("storageNotice").innerHTML = '<div class="notice">O registro de contatos está salvo só neste navegador. Para guardar no servidor e evitar contato duplicado em qualquer aparelho, conecte o Upstash for Redis ao projeto na Vercel.</div>';
+    }
+  }
+
+  async function saveTerms(terms, confirmed) {
+    if (app.storage === "server") {
+      const d = await postJson("/api/state", { type: "terms", terms, confirmed });
+      app.terms = d.terms;
+    } else {
+      app.terms = Object.assign(S.cleanTerms(terms), { confirmed, updatedAt: new Date().toISOString() });
+      localStorage.setItem(LOCAL_TERMS, JSON.stringify(app.terms));
+    }
+  }
+
+  async function saveContact(key, patch) {
+    if (app.storage === "server") {
+      const d = await postJson("/api/state", Object.assign({ type: "contact", key }, patch));
+      app.contacts[key] = d.contact;
+    } else {
+      const prev = app.contacts[key] || {};
+      const rec = Object.assign({}, prev, patch, { updatedAt: new Date().toISOString() });
+      if (patch.state && patch.state !== prev.state) rec.history = (prev.history || []).concat({ state: patch.state, at: rec.updatedAt }).slice(-30);
+      app.contacts[key] = rec;
+      localStorage.setItem(LOCAL_CONTACTS, JSON.stringify(app.contacts));
+    }
+    updateContactedMetric();
+    return app.contacts[key];
+  }
+
+  // ---------- condições da permuta ----------
+  function renderTermsForm() {
+    const t = Object.assign({}, S.DEFAULT_TERMS, app.terms || {});
+    $("termsFields").innerHTML = S.TERMS_FIELDS.map(f => {
+      const wide = f.type === "textarea" ? " wide" : "";
+      const input = f.type === "textarea"
+        ? '<textarea id="term-' + f.id + '" placeholder="' + esc(f.placeholder) + '">' + esc(t[f.id]) + "</textarea>"
+        : '<input id="term-' + f.id + '" placeholder="' + esc(f.placeholder) + '" value="' + esc(t[f.id]) + '">';
+      return '<div class="' + wide.trim() + '"><label for="term-' + f.id + '">' + esc(f.label) + "</label>" + input + "</div>";
+    }).join("");
+    $("termsConfirmed").checked = Boolean(app.terms && app.terms.confirmed);
+    renderTermsStatus();
+  }
+
+  function readTermsForm() {
+    const out = {};
+    for (const f of S.TERMS_FIELDS) out[f.id] = $("term-" + f.id).value;
+    return out;
+  }
+
+  function termsReady() {
+    return Boolean(app.terms && app.terms.confirmed);
+  }
+
+  function renderTermsStatus() {
+    const ready = termsReady();
+    $("termsStatus").textContent = ready ? "confirmadas" : "não confirmadas";
+    $("termsStatus").style.background = ready ? "#0c3027" : "#3a2f14";
+    const missing = S.missingTerms(app.terms || {});
+    $("termsMissing").textContent = missing.length ? "Ainda não definido (as mensagens não vão citar): " + missing.join(", ") + "." : "";
+    if (ready) $("termsDetails").open = false;
+  }
+
+  $("termsForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    $("termsSave").disabled = true;
+    $("termsMsg").className = "";
+    $("termsMsg").textContent = "";
+    try {
+      await saveTerms(readTermsForm(), $("termsConfirmed").checked);
+      renderTermsStatus();
+      $("termsMsg").className = "ok";
+      $("termsMsg").textContent = termsReady() ? "Condições salvas e confirmadas." : "Condições salvas. Marque a confirmação para liberar as mensagens.";
+      renderAllOpenLeads();
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) { $("termsMsg").className = "error"; $("termsMsg").textContent = e.message; }
+    } finally {
+      $("termsSave").disabled = false;
+    }
+  });
+
+  // ---------- duplicidade ----------
+  function contactIdentity(rec) {
+    return { phone: S.digits(rec.phone).slice(-11), ig: String(rec.instagram || "").toLowerCase() };
+  }
+
+  function duplicateOf(key, lead) {
+    const wa = S.whatsappTarget(lead);
+    const phone = S.digits((wa && wa.number) || lead.phone).slice(-11);
+    const ig = (S.instagramProfile(lead) || {}).handle || "";
+    for (const [k, rec] of Object.entries(app.contacts)) {
+      if (k === key || !rec || !S.CONTACTED_STATES.includes(rec.state)) continue;
+      const id = contactIdentity(rec);
+      if ((phone && phone.length >= 10 && id.phone === phone) || (ig && id.ig === ig)) return rec;
+    }
+    return null;
+  }
+
+  function updateContactedMetric() {
+    $("contacted").textContent = Object.values(app.contacts).filter(r => r && S.CONTACTED_STATES.includes(r.state)).length;
+  }
+
+  // ---------- cartões de lead ----------
+  function stateSelect(key, current) {
+    return '<select data-state="' + esc(key) + '">' + S.CONTACT_STATES.map(s =>
+      '<option value="' + s.id + '"' + (s.id === (current || "nao_abordado") ? " selected" : "") + ">" + esc(s.label) + "</option>").join("") + "</select>";
+  }
+
+  function leadCard(lead) {
+    const key = S.leadKey(lead);
+    app.leads.set(key, lead);
+    const rec = app.contacts[key] || {};
+    const name = S.leadName(lead) || "Estabelecimento";
+    const wa = S.whatsappTarget(lead);
+    const ig = S.instagramProfile(lead);
+    const site = S.safeUrl(lead.website);
+    const maps = S.safeUrl(lead.mapsUrl);
+    const blocked = rec.state === "nao_contatar";
+    const dup = duplicateOf(key, lead);
+
+    const links = [];
+    if (lead.phone) links.push('<a href="tel:' + esc(S.digits(lead.phone)) + '">Ligar: ' + esc(lead.phone) + "</a>");
+    if (ig) links.push('<a class="ig" href="' + esc(ig.url) + '" target="_blank" rel="noopener noreferrer">@' + esc(ig.handle) + "</a>");
+    if (site && !ig) links.push('<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">Site</a>');
+    if (maps) links.push('<a href="' + esc(maps) + '" target="_blank" rel="noopener noreferrer">Mapa</a>');
+
+    const channels = [];
+    channels.push(wa ? "WhatsApp: " + esc(wa.number) + " (" + esc(wa.source) + ")" : "WhatsApp: nenhum celular encontrado");
+    channels.push(ig ? "Instagram: @" + esc(ig.handle) : "Instagram: perfil não encontrado");
+
+    let html = '<div class="lead" data-key="' + esc(key) + '"><strong>' + esc(name) + "</strong>";
+    html += '<div class="muted">' + esc([lead.category, lead.address].filter(Boolean).join(" · ")) + "</div>";
+    html += '<div class="muted">' + channels.join(" · ") + "</div>";
+    html += '<div class="lead-actions">' + links.join("") + "</div>";
+    html += '<div class="state"><span class="muted">Estado:</span>' + stateSelect(key, rec.state) + "</div>";
+    if (dup) html += '<div class="warn">Atenção: o mesmo telefone ou Instagram já foi contatado (' + esc(dup.name || "outro cadastro") + ", " + esc((S.CONTACT_STATES.find(s => s.id === dup.state) || {}).label || dup.state) + ").</div>";
+    if (blocked) {
+      html += '<div class="warn">Este lugar pediu para não ser contatado. As mensagens ficam bloqueadas.</div>';
+    } else {
+      html += '<div class="lead-actions"><button data-gen="' + esc(key) + '"' + (termsReady() ? "" : " disabled") + ">" + (rec.whatsapp ? "Gerar de novo" : "Preparar mensagens") + "</button>" +
+        (termsReady() ? "" : '<span class="muted">Confirme as condições da permuta para liberar.</span>') + "</div>";
+      html += '<div class="msgarea" id="msg-' + esc(key) + '">' + (rec.whatsapp || rec.instagramMessage ? messagesBlock(key, lead, rec, null) : "") + "</div>";
+    }
+    return html + "</div>";
+  }
+
+  function messagesBlock(key, lead, rec, meta) {
+    const wa = S.whatsappTarget(lead);
+    const ig = S.instagramProfile(lead);
+    let h = '<div class="msgs">';
+    h += '<div class="msg"><h4>WHATSAPP</h4><textarea data-edit="whatsapp" data-key="' + esc(key) + '">' + esc(rec.whatsapp || "") + "</textarea>";
+    h += '<div class="msg-actions">' + (wa ? '<button class="wa primary" data-open-wa="' + esc(key) + '">Abrir WhatsApp com a mensagem</button>' : '<span class="muted">Sem celular encontrado. Copie e envie por outro meio.</span>') +
+      '<button data-copy="whatsapp" data-key="' + esc(key) + '">Copiar</button></div></div>';
+    h += '<div class="msg"><h4>INSTAGRAM (DIRECT)</h4><textarea data-edit="instagramMessage" data-key="' + esc(key) + '">' + esc(rec.instagramMessage || "") + "</textarea>";
+    h += '<div class="msg-actions">' + (ig ? '<button class="ig primary" data-open-ig="' + esc(key) + '">Copiar e abrir o perfil</button>' : '<span class="muted">Perfil não encontrado.</span>') +
+      '<button data-copy="instagramMessage" data-key="' + esc(key) + '">Copiar</button></div></div>';
+    h += "</div>";
+    if (meta) {
+      if (meta.source === "modelo") h += '<div class="warn">Mensagem simples, sem IA. Configure ANTHROPIC_API_KEY na Vercel para mensagens personalizadas.</div>';
+      if (meta.dados_usados && meta.dados_usados.length) h += '<div class="muted">Personalizado com: ' + meta.dados_usados.map(esc).join(", ") + "</div>";
+      if (meta.alertas && meta.alertas.length) h += '<div class="warn">Confira: ' + meta.alertas.map(esc).join(" ") + "</div>";
+    }
+    h += '<div class="muted" data-hint="' + esc(key) + '">Revise o texto antes de enviar. Abrir o WhatsApp ou o Instagram não marca nada como enviado.</div>';
+    return h;
+  }
+
+  function askMarkStarted(key) {
+    const hint = document.querySelector('[data-hint="' + CSS.escape(key) + '"]');
+    if (!hint) return;
+    hint.innerHTML = 'Enviou a mensagem? <button data-mark-started="' + esc(key) + '">Sim, marcar contato iniciado</button>';
+  }
+
+  function renderLeadsInto(box, leads) {
+    box.innerHTML = leads.map(leadCard).join("") || '<div class="muted">Nenhum lugar encontrado nesta busca.</div>';
+  }
+
+  const leadCache = new Map(); // jobId -> leads
+
+  function renderAllOpenLeads() {
+    for (const id of app.openJobs) {
+      const box = $("leads-" + id);
+      if (box && leadCache.has(id)) renderLeadsInto(box, leadCache.get(id));
+    }
+  }
+
+  async function loadLeads(id) {
+    const box = $("leads-" + id);
+    if (!box) return;
+    if (app.openJobs.has(id)) { app.openJobs.delete(id); box.innerHTML = ""; return; }
+    app.openJobs.add(id);
+    box.innerHTML = '<div class="muted">Carregando lugares…</div>';
+    try {
+      const data = await api("/api/mapreach?id=" + encodeURIComponent(id) + "&download=json");
+      const arr = Array.isArray(data) ? data : (data.leads || data.results || []);
+      leadCache.set(id, arr);
+      renderLeadsInto(box, arr);
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) box.textContent = e.message;
+    }
+  }
+
+  // ---------- ações nos cartões ----------
+  async function generate(key, button) {
+    const lead = app.leads.get(key);
+    if (!lead) return;
+    button.disabled = true;
+    button.textContent = "Preparando…";
+    const area = $("msg-" + key);
+    try {
+      const out = await postJson("/api/messages", { lead, terms: app.terms, termsConfirmed: termsReady() });
+      const ig = S.instagramProfile(lead);
+      const wa = S.whatsappTarget(lead);
+      const prev = app.contacts[key] || {};
+      const patch = { whatsapp: out.whatsapp, instagramMessage: out.instagram, name: S.leadName(lead), phone: (wa && wa.number) || lead.phone || "", instagram: ig ? ig.handle : "" };
+      if (!prev.state || prev.state === "nao_abordado") patch.state = "preparado";
+      const rec = await saveContact(key, patch);
+      area.innerHTML = messagesBlock(key, lead, rec, out);
+      const sel = document.querySelector('select[data-state="' + CSS.escape(key) + '"]');
+      if (sel) sel.value = rec.state || "nao_abordado";
+      button.textContent = "Gerar de novo";
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) area.innerHTML = '<div class="error">' + esc(e.message) + "</div>";
+      button.textContent = "Tentar de novo";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function currentText(key, field) {
+    const ta = document.querySelector('textarea[data-edit="' + field + '"][data-key="' + CSS.escape(key) + '"]');
+    return ta ? ta.value.trim() : "";
+  }
+
+  $("jobs").addEventListener("click", async ev => {
+    const t = ev.target.closest("button");
+    if (!t) return;
+    const d = t.dataset;
+    if (d.open) return loadLeads(d.open);
+    if (d.resume) return jobAction("resume", d.resume);
+    if (d.gen) return generate(d.gen, t);
+    if (d.copy) {
+      const ok = await copyText(currentText(d.key, d.copy));
+      t.textContent = ok ? "Copiado" : "Não deu para copiar";
+      setTimeout(() => { t.textContent = "Copiar"; }, 2000);
+      return;
+    }
+    if (d.openWa) {
+      const lead = app.leads.get(d.openWa);
+      const wa = lead && S.whatsappTarget(lead);
+      const text = currentText(d.openWa, "whatsapp");
+      if (!wa || !text) return;
+      window.open(S.whatsappUrl(wa.number, text), "_blank", "noopener");
+      askMarkStarted(d.openWa);
+      return;
+    }
+    if (d.openIg) {
+      const lead = app.leads.get(d.openIg);
+      const ig = lead && S.instagramProfile(lead);
+      const text = currentText(d.openIg, "instagramMessage");
+      if (!ig || !text) return;
+      const ok = await copyText(text);
+      window.open(ig.url, "_blank", "noopener");
+      t.textContent = ok ? "Mensagem copiada. Cole no Direct" : "Copie o texto manualmente";
+      askMarkStarted(d.openIg);
+      return;
+    }
+    if (d.markStarted) {
+      try {
+        await saveContact(d.markStarted, { state: "contato_iniciado" });
+        const sel = document.querySelector('select[data-state="' + CSS.escape(d.markStarted) + '"]');
+        if (sel) sel.value = "contato_iniciado";
+        t.parentElement.textContent = "Marcado como contato iniciado.";
+      } catch (e) {
+        if (!(e instanceof LoginRequired)) t.parentElement.textContent = e.message;
+      }
+    }
+  });
+
+  $("jobs").addEventListener("change", async ev => {
+    const sel = ev.target.closest("select[data-state]");
+    if (!sel) return;
+    const key = sel.dataset.state;
+    const lead = app.leads.get(key) || {};
+    const ig = S.instagramProfile(lead);
+    const wa = S.whatsappTarget(lead);
+    try {
+      await saveContact(key, { state: sel.value, name: S.leadName(lead), phone: (wa && wa.number) || lead.phone || "", instagram: ig ? ig.handle : "" });
+      if (sel.value === "nao_contatar" || (app.contacts[key] && app.contacts[key].state !== sel.value)) renderAllOpenLeads();
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) alert(e.message);
+    }
+  });
+
+  // Edições no texto ficam salvas.
+  $("jobs").addEventListener("focusout", async ev => {
+    const ta = ev.target.closest("textarea[data-edit]");
+    if (!ta) return;
+    const key = ta.dataset.key, field = ta.dataset.edit;
+    const rec = app.contacts[key] || {};
+    if ((rec[field] || "") === ta.value) return;
+    try { await saveContact(key, { [field]: ta.value }); } catch {}
+  });
+
+  // ---------- buscas ----------
+  function renderJobs(items) {
+    const root = $("jobs");
+    if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda. Faça a primeira."; return; }
+    root.className = "";
+    // Não redesenha buscas abertas para não apagar o que está sendo editado.
+    const existing = new Set([...root.querySelectorAll(".job")].map(el => el.dataset.job));
+    const ids = items.map(j => String(j.id));
+    if (existing.size === ids.length && ids.every(id => existing.has(id))) {
+      for (const j of items) {
+        const pill = root.querySelector('.job[data-job="' + CSS.escape(String(j.id)) + '"] .pill');
+        if (pill) pill.textContent = statusLabel(j.status);
+      }
+      return;
+    }
+    root.innerHTML = items.map(j => {
+      const s = j.summary || {};
+      const id = String(j.id);
+      return '<div class="job" data-job="' + esc(id) + '"><div class="jobtop"><strong>' + esc(j.name || id) + '</strong><span class="pill">' + esc(statusLabel(j.status)) + "</span></div>" +
+        '<small class="muted">' + Number(s.places || 0) + " lugares · " + Number(s.tiles_done || 0) + "/" + Number(s.tiles_total || 0) + " áreas</small>" +
+        '<div class="actions"><button data-open="' + esc(id) + '">Ver lugares</button>' +
+        (j.status === "paused" || j.status === "interrupted" ? '<button data-resume="' + esc(id) + '">Retomar busca</button>' : "") +
+        '<a href="/api/mapreach?id=' + encodeURIComponent(id) + '&download=csv">Baixar CSV</a></div><div id="leads-' + esc(id) + '"></div></div>';
+    }).join("");
+    app.openJobs.clear();
+  }
+
+  async function health() {
+    try {
+      const h = await api("/api/mapreach?health=1");
+      $("health").textContent = h.online ? "MOTOR ONLINE" : "MOTOR INDISPONÍVEL";
+    } catch {
+      $("health").textContent = "MOTOR OFFLINE";
+    }
+  }
+
+  async function refresh() {
+    try {
+      const data = await api("/api/mapreach");
+      const arr = Array.isArray(data) ? data : (data.jobs || []);
+      renderJobs(arr);
+      let p = 0, n = 0;
+      for (const j of arr) {
+        const s = j.summary || {};
+        n += Number(s.places || 0);
+        p += Number(s.with_phone || 0);
+        if (j.status === "running" || j.status === "pending") poll(j.id);
+      }
+      $("total").textContent = n;
+      $("phones").textContent = p;
+    } catch (err) {
+      if (err instanceof LoginRequired) return;
+      $("jobs").textContent = err.message;
+      $("jobs").className = "error";
+    }
+  }
+
+  // Um único acompanhamento por busca (antes, cada atualização criava outro).
+  async function poll(id) {
+    if (app.polling.has(id)) return;
+    app.polling.add(id);
+    try {
+      for (;;) {
+        await new Promise(r => setTimeout(r, 5000));
+        const j = await api("/api/mapreach?id=" + encodeURIComponent(id));
+        if (j.status !== "running" && j.status !== "pending") break;
+      }
+      await refresh();
+    } catch {
+      // tenta de novo na próxima atualização
+    } finally {
+      app.polling.delete(id);
+    }
+  }
+
+  async function jobAction(action, id) {
+    try {
+      await postJson("/api/mapreach", { action, id });
+      await refresh();
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) $("error").textContent = e.message;
+    }
+  }
+
+  $("form").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    $("error").textContent = "";
+    $("start").disabled = true;
+    $("start").textContent = "INICIANDO…";
+    try {
+      const j = await postJson("/api/mapreach", { action: "start", keyword: $("keyword").value, city: $("city").value, radius_km: Number($("radius").value), max_minutes: Number($("duration").value) });
+      $("error").textContent = "Busca criada.";
+      await refresh();
+      poll(j.id);
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) $("error").textContent = e.message;
+    } finally {
+      $("start").disabled = false;
+      $("start").textContent = "INICIAR BUSCA";
+    }
+  });
+
+  // ---------- início ----------
+  let timer = null;
+  async function boot() {
+    try {
+      const s = await fetch("/api/login").then(r => r.json());
+      if (!s.configured) { showLogin("Senha do painel não configurada. Defina PROSPECTOR_PASSWORD na Vercel."); $("loginBtn").disabled = true; return; }
+      if (!s.authenticated) { showLogin(); return; }
+      await loadState();
+      renderTermsForm();
+      updateContactedMetric();
+      await Promise.all([health(), refresh()]);
+      if (!timer) timer = setInterval(() => { health(); refresh(); }, 15000);
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) $("jobs").textContent = e.message;
+    }
+  }
+  boot();
+})();

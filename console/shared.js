@@ -1,0 +1,164 @@
+// Funções usadas tanto pelo navegador (window.HelgoShared) quanto pelas
+// funções serverless (require("../shared.js")). Sem dependências.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.HelgoShared = api;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  // Estados de abordagem. Só mudam por ação registrada pelo usuário
+  // (ou, no futuro, pela integração de envio). "preparado" significa que as
+  // mensagens foram geradas e salvas, não que algo foi enviado.
+  const CONTACT_STATES = [
+    { id: "nao_abordado", label: "Não abordado" },
+    { id: "preparado", label: "Mensagens preparadas" },
+    { id: "contato_iniciado", label: "Contato iniciado" },
+    { id: "respondeu", label: "Respondeu" },
+    { id: "sem_interesse", label: "Sem interesse" },
+    { id: "nao_contatar", label: "Pediu para não ser contatado" }
+  ];
+  const STATE_IDS = CONTACT_STATES.map(s => s.id);
+  // Estados que contam como "já falamos com eles" para o aviso de duplicidade.
+  const CONTACTED_STATES = ["contato_iniciado", "respondeu", "sem_interesse", "nao_contatar"];
+
+  function digits(s) {
+    return String(s || "").replace(/\D/g, "");
+  }
+
+  // Aceita só http(s). Bloqueia javascript:, data: etc. vindos de dados raspados.
+  function safeUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : "https://" + s;
+    try {
+      const u = new URL(withScheme);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+      return u.href;
+    } catch {
+      return "";
+    }
+  }
+
+  // Normaliza um telefone brasileiro e diz se parece celular.
+  // Celular BR: DDD (2 dígitos, 11–99) + 9 dígitos começando com 9.
+  function brazilPhone(raw) {
+    let n = digits(raw);
+    if (!n) return { e164: "", mobile: false };
+    if (n.startsWith("00")) n = n.slice(2);
+    if (n.startsWith("55") && (n.length === 12 || n.length === 13)) n = n.slice(2);
+    if (n.startsWith("0") && (n.length === 11 || n.length === 12)) n = n.slice(1);
+    if (n.length !== 10 && n.length !== 11) return { e164: "", mobile: false };
+    const ddd = Number(n.slice(0, 2));
+    if (ddd < 11 || ddd > 99) return { e164: "", mobile: false };
+    const mobile = n.length === 11 && n[2] === "9";
+    return { e164: "55" + n, mobile };
+  }
+
+  // Link do WhatsApp com o texto preenchido. Usa, em ordem:
+  // 1) link wa.me/api.whatsapp encontrado no site/perfis do lugar;
+  // 2) telefone do Google ou do site, desde que seja celular.
+  // Telefone fixo não gera link: não dá para saber se tem WhatsApp.
+  function whatsappTarget(lead) {
+    const socials = Array.isArray(lead.socials) ? lead.socials : [];
+    for (const raw of socials) {
+      const url = safeUrl(raw);
+      if (!url) continue;
+      const u = new URL(url);
+      const host = u.hostname.replace(/^www\./, "").toLowerCase();
+      if (host === "wa.me") {
+        const n = digits(u.pathname);
+        if (n.length >= 10) return { number: n, source: "link do próprio lugar" };
+      }
+      if (host === "api.whatsapp.com" || host === "wa.link" || host === "whatsapp.com") {
+        const n = digits(u.searchParams.get("phone"));
+        if (n.length >= 10) return { number: n, source: "link do próprio lugar" };
+      }
+    }
+    const phones = [lead.phone].concat(Array.isArray(lead.websitePhones) ? lead.websitePhones : []);
+    for (const p of phones) {
+      const bp = brazilPhone(p);
+      if (bp.e164 && bp.mobile) return { number: bp.e164, source: p === lead.phone ? "telefone do Google" : "telefone do site" };
+    }
+    return null;
+  }
+
+  function whatsappUrl(number, text) {
+    const n = digits(number);
+    if (!n) return "";
+    return "https://wa.me/" + n + (text ? "?text=" + encodeURIComponent(text) : "");
+  }
+
+  const IG_RESERVED = ["p", "reel", "reels", "stories", "accounts", "explore", "tv", "direct", "about", "legal"];
+
+  function instagramProfile(lead) {
+    const candidates = (Array.isArray(lead.socials) ? lead.socials : []).concat(lead.website || "");
+    for (const raw of candidates) {
+      const url = safeUrl(raw);
+      if (!url) continue;
+      const u = new URL(url);
+      const host = u.hostname.replace(/^www\./, "").toLowerCase();
+      if (host !== "instagram.com" && host !== "m.instagram.com") continue;
+      const first = u.pathname.split("/").filter(Boolean)[0] || "";
+      if (!/^[A-Za-z0-9._]{1,30}$/.test(first)) continue;
+      if (IG_RESERVED.includes(first.toLowerCase())) continue;
+      return { handle: first.toLowerCase(), url: "https://www.instagram.com/" + first + "/" };
+    }
+    return null;
+  }
+
+  // Chave estável do lead, igual à usada pelo motor MapReach.
+  function leadKey(lead) {
+    const k = lead.dataId || lead.placeId || lead.mapsUrl;
+    if (k) return String(k).slice(0, 300);
+    return (String(lead.name || "") + "|" + String(lead.address || "")).slice(0, 300);
+  }
+
+  function leadName(lead) {
+    return String(lead.name || lead.title || "").trim();
+  }
+
+  // Campos das condições da permuta. Os que ficam vazios nunca viram
+  // promessa na mensagem.
+  const TERMS_FIELDS = [
+    { id: "apresentacao", label: "Quem somos (como você se apresenta)", type: "textarea", placeholder: "Ex.: Sou o Neto, criador de conteúdo de viagem do interior de SP." },
+    { id: "assinatura", label: "Nome que assina a mensagem", type: "text", placeholder: "Ex.: Neto" },
+    { id: "pacote", label: "O que oferecemos em troca", type: "textarea", placeholder: "" },
+    { id: "fotos", label: "Quantidade de fotos", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
+    { id: "videos", label: "Quantidade de vídeos", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
+    { id: "reels", label: "Quantidade de Reels", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
+    { id: "canais", label: "Canais e perfis que vão divulgar", type: "textarea", placeholder: "Ex.: @seuperfil no Instagram. Deixe vazio se ainda não definiu" },
+    { id: "prazo", label: "Prazo e calendário das publicações", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
+    { id: "diarias", label: "Diárias pedidas", type: "text", placeholder: "Ex.: 2 diárias. Deixe vazio se ainda não definiu" },
+    { id: "pessoas", label: "Pessoas na hospedagem", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
+    { id: "audiencia", label: "Números reais de audiência que podem ser citados", type: "textarea", placeholder: "Só números confirmados. Deixe vazio para não citar nenhum." },
+    { id: "observacoes", label: "Outras orientações para as mensagens", type: "textarea", placeholder: "Ex.: tom mais leve, mencionar que somos da região" }
+  ];
+
+  const DEFAULT_TERMS = {
+    apresentacao: "",
+    assinatura: "",
+    pacote: "Divulgação do estabelecimento no Instagram, produção de fotos e vídeos do local, criação e publicação de Reels e divulgação nos canais de quem participa da parceria.",
+    fotos: "", videos: "", reels: "", canais: "", prazo: "", diarias: "", pessoas: "", audiencia: "", observacoes: ""
+  };
+
+  function cleanTerms(input) {
+    const out = {};
+    for (const f of TERMS_FIELDS) {
+      out[f.id] = String((input && input[f.id]) || "").trim().slice(0, 1500);
+    }
+    return out;
+  }
+
+  // Lista das definições que ainda faltam (seção 9 do documento).
+  function missingTerms(terms) {
+    const t = terms || {};
+    return TERMS_FIELDS.filter(f => ["apresentacao", "assinatura", "fotos", "videos", "reels", "canais", "prazo", "diarias", "pessoas", "audiencia"].includes(f.id) && !String(t[f.id] || "").trim()).map(f => f.label);
+  }
+
+  return {
+    CONTACT_STATES, STATE_IDS, CONTACTED_STATES, TERMS_FIELDS, DEFAULT_TERMS,
+    digits, safeUrl, brazilPhone, whatsappTarget, whatsappUrl, instagramProfile,
+    leadKey, leadName, cleanTerms, missingTerms
+  };
+});
