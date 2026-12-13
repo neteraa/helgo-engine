@@ -42,11 +42,13 @@ async function connectionState() {
 // Cria a instância se faltar e devolve QR code e código de pareamento.
 async function connect() {
   const c = config();
+  const number = String(process.env.WA_SENDER_NUMBER || "").replace(/\D/g, "");
   if ((await connectionState()) === "missing") {
-    const r = await call("/instance/create", { method: "POST", body: { instanceName: c.instance, integration: "WHATSAPP-BAILEYS", qrcode: true } });
+    const body = { instanceName: c.instance, integration: "WHATSAPP-BAILEYS", qrcode: true };
+    if (number) body.number = number;
+    const r = await call("/instance/create", { method: "POST", body });
     if (!r.ok && r.status !== 403 && r.status !== 409) throw new Error("Não consegui criar a instância (" + r.status + ").");
   }
-  const number = String(process.env.WA_SENDER_NUMBER || "").replace(/\D/g, "");
   const r = await call("/instance/connect/" + inst() + (number ? "?number=" + number : ""));
   if (!r.ok) throw new Error("Não consegui gerar o QR code (" + r.status + ").");
   const d = r.data || {};

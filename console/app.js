@@ -539,7 +539,7 @@
       $("waInfo").textContent = "Hoje: " + w.count + " de " + w.dailyLimit + " envios · intervalo mínimo " + w.minGap + " s (aleatório até o dobro) · horário " + w.startHour + "h às " + w.endHour + "h.";
       $("waPause").textContent = w.paused ? "Retomar envios" : "Pausar envios";
       $("waConnect").disabled = $("waPause").disabled = false;
-      $("waConnect").textContent = w.state === "open" ? "Chip conectado" : "Conectar chip";
+      $("waConnect").textContent = w.state === "open" ? "Chip conectado" : "Conectar chip (novo QR)";
       if (w.state === "open") $("waQr").innerHTML = "";
       $("waLog").innerHTML = (w.recent || []).length ? "Últimos envios:<br>" + w.recent.map(r =>
         esc(new Date(r.at).toLocaleString("pt-BR")) + " · " + esc(r.name) + " · " + esc({ enviado: "enviado", falhou: "falhou", sem_whatsapp: "sem WhatsApp" }[r.result] || r.result)).join("<br>") : "";
@@ -553,27 +553,34 @@
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
+  // O QR do WhatsApp expira em ~20 s: o painel pede um novo a cada 15 s
+  // enquanto o chip não conecta. Clicar de novo reinicia na hora.
+  let waConnectRun = 0;
+  async function showQr() {
+    const c = await postJson("/api/whatsapp", { action: "connect" });
+    let h = '<div class="muted">No celular do chip: WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho. O código se renova sozinho a cada 15 segundos.</div>';
+    if (c.qr) h += '<img alt="QR code do WhatsApp" src="' + esc(c.qr) + '" style="width:260px;height:260px;background:#fff;border-radius:8px;margin-top:8px">';
+    if (c.pairingCode) h += '<div style="margin-top:8px">Ou toque em "Conectar com número de telefone" e digite: <b style="font-size:20px;letter-spacing:.12em">' + esc(c.pairingCode) + "</b></div>";
+    if (!c.qr && !c.pairingCode) h += '<div class="warn">A Evolution não devolveu QR code. Clique em "Conectar chip" de novo.</div>';
+    $("waQr").innerHTML = h;
+  }
   $("waConnect").addEventListener("click", async () => {
     if (app.wa.state === "open") return;
     $("waError").textContent = "";
-    $("waConnect").disabled = true;
+    const run = ++waConnectRun;
     try {
-      const c = await postJson("/api/whatsapp", { action: "connect" });
-      let h = '<div class="muted">No celular do chip: WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho.</div>';
-      if (c.qr) h += '<img alt="QR code do WhatsApp" src="' + esc(c.qr) + '" style="width:260px;height:260px;background:#fff;border-radius:8px;margin-top:8px">';
-      if (c.pairingCode) h += '<div style="margin-top:8px">Ou toque em "Conectar com número de telefone" e digite: <b style="font-size:20px;letter-spacing:.12em">' + esc(c.pairingCode) + "</b></div>";
-      if (!c.qr && !c.pairingCode) h += '<div class="warn">A Evolution não devolveu QR code. Tente de novo em alguns segundos.</div>';
-      $("waQr").innerHTML = h;
-      // confere a conexão a cada 5 s por até 2 minutos
-      for (let i = 0; i < 24; i++) {
+      await showQr();
+      // por até 3 minutos: confere a conexão a cada 5 s e renova o QR a cada 15 s
+      for (let i = 1; i <= 36 && run === waConnectRun; i++) {
         await new Promise(r => setTimeout(r, 5000));
+        if (run !== waConnectRun) return;
         await waRefresh();
-        if (app.wa.state === "open") break;
+        if (app.wa.state === "open") return;
+        if (i % 3 === 0) await showQr();
       }
+      if (run === waConnectRun) $("waQr").innerHTML = '<div class="muted">O QR code parou de se renovar. Clique em "Conectar chip" para gerar outro.</div>';
     } catch (e) {
       if (!(e instanceof LoginRequired)) $("waError").textContent = e.message;
-    } finally {
-      $("waConnect").disabled = false;
     }
   });
 
