@@ -542,8 +542,12 @@
       $("waConnect").disabled = $("waPause").disabled = false;
       $("waConnect").textContent = w.state === "open" ? "Chip conectado" : "Conectar chip (novo QR)";
       if (w.state === "open") $("waQr").innerHTML = "";
-      $("waLog").innerHTML = (w.recent || []).length ? "Últimos envios:<br>" + w.recent.map(r =>
-        esc(new Date(r.at).toLocaleString("pt-BR")) + " · " + esc(r.name) + " · " + esc({ enviado: "enviado", falhou: "falhou", sem_whatsapp: "sem WhatsApp" }[r.result] || r.result)).join("<br>") : "";
+      const LOG = { enviado: "1º contato enviado", teste: "teste enviado", resposta_auto: "resposta automática", lida: "lida (sem resposta)", falhou: "falhou", sem_whatsapp: "número sem WhatsApp" };
+      const rows = (w.recent || []).map(r => "<tr><td>" + esc(new Date(r.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(r.name || "") + "</td><td>" + esc(LOG[r.result] || r.result) + (r.detail ? " · " + esc(String(r.detail).replace("_", " ")) : "") + "</td></tr>").join("");
+      $("waLog").innerHTML = rows ? '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th align="left">Quando</th><th align="left">Lugar</th><th align="left">O que aconteceu</th></tr>' + rows + "</table>" : "Nenhum envio ainda.";
+      $("waSentToday").textContent = w.count + "/" + w.dailyLimit;
+      $("waReplies").textContent = (w.recent || []).filter(r => r.result === "resposta_auto").length;
+      $("waHot").textContent = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
       renderAuto(w);
       if (was !== app.wa.ready) renderAllOpenLeads();
     } catch (e) {

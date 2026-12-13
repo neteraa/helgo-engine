@@ -37,7 +37,7 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const [state, st, recent, auto, convs] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(10), store.wa.autoEnabled(), store.wa.recentConvs(30)]);
+      const [state, st, recent, auto, convs] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(30)]);
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
       return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });

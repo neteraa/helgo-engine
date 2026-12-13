@@ -116,18 +116,27 @@ async function handle(msg) {
     conv.proximo = String(out.proximo_passo || "").slice(0, 300);
     conv.status = out.status;
     conv.pending = out.status === "precisa_humano" || out.status === "interessado";
+    let replyKind = "";
     if (out.enviar && out.resposta) {
       const delay = 3000 + Math.floor(Math.random() * 5000);
-      const id = await evo.sendText(conv.number || msg.number, out.resposta, delay);
+      const to = conv.number || msg.number;
+      // Hotel mandou áudio: responde em áudio com a voz clonada (WA_REPLY_AUDIO=off desliga).
+      const wantAudio = msg.transcribed && voice.configured() && process.env.WA_REPLY_AUDIO !== "off";
+      let id = "";
+      if (wantAudio) {
+        try { id = await evo.sendAudio(to, await voice.speak(out.resposta), delay); replyKind = "áudio"; }
+        catch (e) { id = ""; }
+      }
+      if (!id) { id = await evo.sendText(to, out.resposta, delay); replyKind = "texto"; }
       await store.wa.markOurs(id);
-      conv.messages.push({ from: "nos", text: out.resposta, at: new Date().toISOString(), auto: true });
+      conv.messages.push({ from: "nos", text: (replyKind === "áudio" ? "(áudio) " : "") + out.resposta, at: new Date().toISOString(), auto: true });
       conv.replies = (conv.replies || 0) + 1;
     }
     // Depois de interesse, recusa ou pedido para parar, a IA sai da conversa.
     if (out.status !== "conversando") conv.auto = false;
     await store.wa.setConv(key, conv);
     await updateContact(key, conv, agent.contactState(out.status));
-    await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: out.enviar ? "resposta_auto" : "lida", detail: out.status });
+    await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: out.enviar ? "resposta_auto" : "lida", detail: out.status + (replyKind ? " · " + replyKind : "") });
     return "respondida: " + out.status;
   } finally {
     if (locked) await store.wa.unlockConv(key);
