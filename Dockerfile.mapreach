@@ -10,12 +10,14 @@ RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates gosu \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 10001 mapreach \
  && mkdir -p /data && chown mapreach:mapreach /data
 COPY --from=build /src/rust/mapreach/target/release/mapreach /usr/local/bin/mapreach
 ENV HOME=/data
-USER mapreach
+# Railway mounts volumes after image creation, so the startup command fixes
+# the mount-point owner before dropping privileges to the unprivileged user.
+USER root
 WORKDIR /data
 ENTRYPOINT ["mapreach"]
