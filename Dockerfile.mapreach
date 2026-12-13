@@ -1,0 +1,21 @@
+# Isolated Railway wrapper for the upstream MapReach headless scanner.
+FROM rust:1-bookworm AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends cmake clang libclang-dev git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN git clone --depth 1 https://github.com/userisaziz/google-maps-leads-scraper.git .
+WORKDIR /src/rust/mapreach
+RUN cargo build --release --locked
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 10001 mapreach \
+ && mkdir -p /data && chown mapreach:mapreach /data
+COPY --from=build /src/rust/mapreach/target/release/mapreach /usr/local/bin/mapreach
+ENV HOME=/data
+USER mapreach
+WORKDIR /data
+ENTRYPOINT ["mapreach"]
