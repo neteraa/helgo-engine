@@ -104,7 +104,7 @@ function templateMessages(lead, terms) {
   linhas.push("Estou buscando parceiros de hospedagem" + cidade + " e adoraria propor uma permuta para " + (tipo === "pousada" ? "a " : "o ") + nome +
     ": hospedagem em troca de " + pacote.charAt(0).toLowerCase() + pacote.slice(1) +
     (entregas.length ? " (" + entregas.join(", ") + ")" : "") + (t("diarias") ? ", por " + t("diarias") : "") + ".");
-  if (t("audiencia")) linhas.push("Hoje meu perfil tem " + t("audiencia") + ".");
+  if (t("audiencia")) linhas.push("Hoje temos " + t("audiencia") + ".");
   linhas.push("Podemos conversar sobre essa possibilidade?");
   if (t("assinatura")) linhas.push(t("assinatura"));
   const whatsapp = linhas.join("\n\n");
