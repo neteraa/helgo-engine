@@ -543,11 +543,50 @@
       if (w.state === "open") $("waQr").innerHTML = "";
       $("waLog").innerHTML = (w.recent || []).length ? "Últimos envios:<br>" + w.recent.map(r =>
         esc(new Date(r.at).toLocaleString("pt-BR")) + " · " + esc(r.name) + " · " + esc({ enviado: "enviado", falhou: "falhou", sem_whatsapp: "sem WhatsApp" }[r.result] || r.result)).join("<br>") : "";
+      renderAuto(w);
       if (was !== app.wa.ready) renderAllOpenLeads();
     } catch (e) {
       if (!(e instanceof LoginRequired)) { $("waStatus").textContent = "erro"; $("waError").textContent = e.message; }
     }
   }
+  const CONV_STATUS = { aguardando: "aguardando resposta", conversando: "conversando", interessado: "INTERESSADO", precisa_humano: "PRECISA DE VOCÊ", sem_interesse: "sem interesse", nao_contatar: "não contatar" };
+  function renderAuto(w) {
+    const on = w.auto && w.webhook;
+    $("waAuto").textContent = on ? "Desligar respostas automáticas" : "Ligar respostas automáticas";
+    $("waAuto").disabled = w.state !== "open";
+    const notes = [];
+    notes.push(on ? "Respostas automáticas LIGADAS: a IA responde os hotéis que responderem, na voz de quem assina, e passa para você quando o hotel topar, pedir algo que ela não sabe ou mandar áudio." : "Respostas automáticas desligadas: as respostas dos hotéis aparecem só no celular do chip.");
+    if (w.auto && !w.webhook && w.state === "open") notes.push("O recebimento de respostas ainda não está ligado no servidor. Clique em \"Ligar respostas automáticas\".");
+    if (!w.aiReplies) notes.push("Falta a chave da IA (ANTHROPIC_API_KEY) na Vercel: sem ela nada é respondido automaticamente.");
+    notes.push("Se você responder um hotel pelo celular, a IA sai daquela conversa.");
+    $("waAutoInfo").textContent = notes.join(" ");
+    const convs = w.convs || [];
+    if (!convs.length) { $("waConvs").innerHTML = ""; return; }
+    const order = { precisa_humano: 0, interessado: 1, conversando: 2, aguardando: 3, sem_interesse: 4, nao_contatar: 5 };
+    convs.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+    $("waConvs").innerHTML = "<h4 style=\"margin:6px 0\">Conversas</h4>" + convs.filter(c => c.status !== "aguardando").map(c => {
+      const last = (c.last || []).map(m => "<div class=\"muted\"><b>" + (m.from === "hotel" ? "Hotel" : (m.auto ? "IA" : "Nós")) + ":</b> " + esc(m.text) + "</div>").join("");
+      return '<div class="job"><div class="jobtop"><strong>' + esc(c.name || c.key) + '</strong><span class="pill">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
+        (c.resumo ? '<div class="muted">' + esc(c.resumo) + "</div>" : "") +
+        (c.proximo ? '<div class="warn">Próximo passo: ' + esc(c.proximo) + "</div>" : "") + last +
+        '<div class="actions"><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></div>";
+    }).join("") + '<div class="muted">' + convs.filter(c => c.status === "aguardando").length + " aguardando resposta.</div>";
+  }
+  $("waAuto").addEventListener("click", async () => {
+    $("waError").textContent = "";
+    try {
+      const on = !(app.wa.auto && app.wa.webhook);
+      if (on && !confirm("Ligar as respostas automáticas? A IA vai responder pelo chip os hotéis que responderem.")) return;
+      await postJson("/api/whatsapp", { action: on ? "auto-on" : "auto-off" });
+      await waRefresh();
+    } catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
+  });
+  $("waConvs").addEventListener("click", async ev => {
+    const b = ev.target.closest("button[data-conv-auto]");
+    if (!b) return;
+    try { await postJson("/api/whatsapp", { action: "conv-auto", key: b.dataset.convAuto, on: b.dataset.on === "1" }); await waRefresh(); }
+    catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }
+  });
   $("waRefresh").addEventListener("click", waRefresh);
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }

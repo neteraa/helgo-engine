@@ -253,6 +253,8 @@ function fakeUpstash() {
       case "LPUSH": (lists.get(k) || lists.set(k, []).get(k)).unshift(a[0]); result = 1; break;
       case "LTRIM": result = "OK"; break;
       case "LRANGE": result = (lists.get(k) || []).slice(Number(a[0]), Number(a[1]) + 1); break;
+      case "ZADD": { const z = kv.get("z:" + k) || new Map(); z.set(a[1], Number(a[0])); kv.set("z:" + k, z); result = 1; break; }
+      case "ZREVRANGE": { const z = kv.get("z:" + k) || new Map(); result = [...z].sort((x, y) => y[1] - x[1]).map(x => x[0]).slice(Number(a[0]), Number(a[1]) + 1); break; }
     }
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ result }));
@@ -330,5 +332,88 @@ test("envio automático: envia uma vez, registra e bloqueia repetição", async 
     });
   } finally {
     evoServer.close(); kvServer.close();
+  }
+});
+
+test("atendimento automático: responde só quem contatamos, passa para a pessoa quando o hotel topa", async () => {
+  const sent = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) return res.end(JSON.stringify([{ exists: true, jid: "551591234567@s.whatsapp.net" }]));
+    if (req.url.startsWith("/message/sendText/")) { sent.push(JSON.parse(raw)); return res.end(JSON.stringify({ key: { id: "OUT" + sent.length } })); }
+    res.statusCode = 404; res.end("{}");
+  });
+  const aiCalls = [];
+  const aiServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    const body = JSON.parse(raw);
+    aiCalls.push(body);
+    const last = body.messages[body.messages.length - 1].content;
+    const out = /topamos/i.test(last)
+      ? { enviar: true, resposta: "Que ótimo! Vou confirmar as datas com vocês pessoalmente.", status: "interessado", resumo: "Hotel topou", proximo_passo: "Combinar datas" }
+      : { enviar: true, resposta: "Funciona assim: hospedagem em troca de conteúdo.", status: "conversando", resumo: "Hotel quer saber como funciona", proximo_passo: "Aguardar" };
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(out) }], usage: { input_tokens: 1, output_tokens: 1 } }));
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([evoServer, aiServer, kvServer].map(s => new Promise(r => s.listen(0, r))));
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "chave-evo-teste",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_REPLY_HOURS: "0-24",
+      ANTHROPIC_API_KEY: "sk-teste", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port
+    }, async () => {
+      const auth = require("../lib/auth.js");
+      const evo = require("../lib/evolution.js");
+      const store = require("../lib/store.js");
+      const wa = require("../api/whatsapp.js");
+      const hook = require("../api/webhook.js");
+      const cookie = "hp_session=" + auth.createSession();
+      const lead = { name: "Pousada do Sol", phone: "(15) 99123-4567", mapsUrl: "https://maps.google.com/?cid=9" };
+      let res = mockRes();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "send", key: "k1", text: "Olá! Proposta de permuta para a Pousada do Sol.", lead } }), res);
+      assert.equal(res.statusCode, 200);
+      const token = evo.webhookToken();
+      const incoming = (id, text, jid = "551591234567@s.whatsapp.net", fromMe = false) =>
+        mockReq({ method: "POST", query: { token }, body: { event: "messages.upsert", data: { key: { id, remoteJid: jid, fromMe }, message: { conversation: text } } } });
+
+      res = mockRes(); await hook(mockReq({ method: "POST", query: { token: "errado" }, body: {} }), res);
+      assert.equal(res.statusCode, 401);
+
+      res = mockRes(); await hook(incoming("IN1", "Oi, como funciona?"), res);
+      assert.match(res.body.results[0], /respondida: conversando/);
+      assert.equal(sent.length, 2);
+      assert.equal(sent[1].number, "551591234567");
+      assert.ok(sent[1].delay >= 3000);
+      assert.match(aiCalls[0].system, /Nunca invente/);
+
+      res = mockRes(); await hook(incoming("IN1", "Oi, como funciona?"), res);
+      assert.equal(res.body.results[0], "repetida");
+
+      res = mockRes(); await hook(incoming("X9", "Oi", "5511999990000@s.whatsapp.net"), res);
+      assert.equal(res.body.results[0], "número fora da prospecção");
+      assert.equal(sent.length, 2);
+
+      res = mockRes(); await hook(incoming("IN2", "Topamos! Quando vocês querem vir?"), res);
+      assert.match(res.body.results[0], /interessado/);
+      assert.equal(sent.length, 3);
+      assert.equal((await store.getContact("k1")).state, "interessado");
+
+      res = mockRes(); await hook(incoming("IN3", "Pode ser em março?"), res);
+      assert.match(res.body.results[0], /conversa com uma pessoa/);
+      assert.equal(sent.length, 3);
+
+      res = mockRes(); await hook(incoming("ME1", "Oi! Aqui é a Aline, março funciona sim.", "551591234567@s.whatsapp.net", true), res);
+      assert.equal(res.body.results[0], "humano assumiu");
+
+      res = mockRes(); await wa(mockReq({ cookie }), res);
+      const conv = res.body.convs.find(c => c.key === "k1");
+      assert.equal(conv.status, "interessado");
+      assert.equal(conv.auto, false);
+    });
+  } finally {
+    evoServer.close(); aiServer.close(); kvServer.close();
   }
 });

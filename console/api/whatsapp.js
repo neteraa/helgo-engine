@@ -19,8 +19,10 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const [state, st, recent] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(10)]);
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent });
+      const [state, st, recent, auto, convs] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(10), store.wa.autoEnabled(), store.wa.recentConvs(30)]);
+      let webhook = false;
+      if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -32,6 +34,24 @@ module.exports = async (req, res) => {
       return res.status(200).json({ paused: body.action === "pause" });
     }
     if (body.action === "logout") { await evo.logout(); return res.status(200).json({ ok: true }); }
+    if (body.action === "auto-on" || body.action === "auto-off") {
+      const on = body.action === "auto-on";
+      if (on) {
+        const host = req.headers["x-forwarded-host"] || req.headers.host;
+        await evo.setWebhook("https://" + host + "/api/webhook?token=" + evo.webhookToken());
+      }
+      await store.wa.setAuto(on);
+      return res.status(200).json({ auto: on });
+    }
+    if (body.action === "conv-auto") {
+      const key = String(body.key || "").slice(0, 300);
+      const conv = key && await store.wa.getConv(key);
+      if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
+      conv.auto = Boolean(body.on);
+      if (conv.auto) conv.replies = 0;
+      await store.wa.setConv(key, conv);
+      return res.status(200).json({ ok: true, auto: conv.auto });
+    }
     if (body.action !== "send") return res.status(400).json({ error: "Ação inválida." });
 
     const key = String(body.key || "").slice(0, 300);
@@ -68,6 +88,11 @@ module.exports = async (req, res) => {
         return res.status(502).json({ error: e.message });
       }
       await store.wa.recordSent(sender.today(now), target.number, sender.nextAllowed(now.getTime(), cfg.minGap));
+      // prepara o atendimento das respostas deste lugar
+      await store.wa.markOurs(messageId);
+      await store.wa.mapNumber(target.number, key);
+      if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);
+      await store.wa.setConv(key, { name: entry.name, number: jidNumber, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at, messages: [{ from: "nos", text, at: entry.at }] });
       const prev = contacts[key] || {};
       const record = {
         ...prev, state: "contato_iniciado", whatsapp: text, name: entry.name, phone: target.number,

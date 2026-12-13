@@ -97,6 +97,12 @@ const wa = {
   async unlock() {
     await command(["DEL", PREFIX + "wa:lock"]);
   },
+  async lockConv(key, seconds) {
+    return (await command(["SET", PREFIX + "wa:convlock:" + key, "1", "NX", "EX", String(seconds)])) === "OK";
+  },
+  async unlockConv(key) {
+    await command(["DEL", PREFIX + "wa:convlock:" + key]);
+  },
   async alreadySent(number) {
     return Number(await command(["SISMEMBER", PREFIX + "wa:sent", number])) === 1;
   },
@@ -110,6 +116,42 @@ const wa = {
   async log(entry) {
     await command(["LPUSH", PREFIX + "wa:log", JSON.stringify(entry)]);
     await command(["LTRIM", PREFIX + "wa:log", "0", "199"]);
+  },
+  // número (como aparece no WhatsApp) -> chave do lugar
+  async mapNumber(number, key) {
+    await command(["SET", PREFIX + "wa:num:" + number, key]);
+  },
+  async keyForNumber(number) {
+    return command(["GET", PREFIX + "wa:num:" + number]);
+  },
+  // evita processar a mesma mensagem duas vezes
+  async firstTime(id) {
+    return (await command(["SET", PREFIX + "wa:msg:" + id, "1", "NX", "EX", "172800"])) === "OK";
+  },
+  async markOurs(id) {
+    if (id) await command(["SET", PREFIX + "wa:ours:" + id, "1", "EX", "172800"]);
+  },
+  async isOurs(id) {
+    return Boolean(id) && (await command(["GET", PREFIX + "wa:ours:" + id])) === "1";
+  },
+  async autoEnabled() {
+    return (await command(["GET", PREFIX + "wa:auto"])) !== "0";
+  },
+  async setAuto(on) {
+    await command(["SET", PREFIX + "wa:auto", on ? "1" : "0"]);
+  },
+  async getConv(key) {
+    return parse(await command(["GET", PREFIX + "wa:conv:" + key]), null);
+  },
+  async setConv(key, conv) {
+    await command(["SET", PREFIX + "wa:conv:" + key, JSON.stringify(conv)]);
+    await command(["ZADD", PREFIX + "wa:convs", String(Date.now()), key]);
+  },
+  async recentConvs(n) {
+    const keys = (await command(["ZREVRANGE", PREFIX + "wa:convs", "0", String(n - 1)])) || [];
+    const out = [];
+    for (const k of keys) { const c = await this.getConv(k); if (c) out.push({ key: k, ...c }); }
+    return out;
   },
   async recent(n) {
     return ((await command(["LRANGE", PREFIX + "wa:log", "0", String(n - 1)])) || []).map(x => parse(x, null)).filter(Boolean);

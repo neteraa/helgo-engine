@@ -15,12 +15,13 @@
     { id: "preparado", label: "Mensagens preparadas" },
     { id: "contato_iniciado", label: "Contato iniciado" },
     { id: "respondeu", label: "Respondeu" },
+    { id: "interessado", label: "Interessado: falar com a Aline" },
     { id: "sem_interesse", label: "Sem interesse" },
     { id: "nao_contatar", label: "Pediu para não ser contatado" }
   ];
   const STATE_IDS = CONTACT_STATES.map(s => s.id);
   // Estados que contam como "já falamos com eles" para o aviso de duplicidade.
-  const CONTACTED_STATES = ["contato_iniciado", "respondeu", "sem_interesse", "nao_contatar"];
+  const CONTACTED_STATES = ["contato_iniciado", "respondeu", "interessado", "sem_interesse", "nao_contatar"];
 
   function digits(s) {
     return String(s || "").replace(/\D/g, "");

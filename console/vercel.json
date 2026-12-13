@@ -8,6 +8,9 @@
     },
     "api/whatsapp.js": {
       "maxDuration": 60
+    },
+    "api/webhook.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

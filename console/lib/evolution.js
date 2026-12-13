@@ -68,10 +68,29 @@ async function whatsappNumber(number) {
   return hit ? String(hit.jid || hit.number || "").split("@")[0].replace(/\D/g, "") : "";
 }
 
-async function sendText(number, text) {
-  const r = await call("/message/sendText/" + inst(), { method: "POST", body: { number, text }, timeout: 30000 });
+async function sendText(number, text, delayMs) {
+  const body = { number, text };
+  if (delayMs) body.delay = delayMs; // mostra "digitando…" antes de enviar
+  const r = await call("/message/sendText/" + inst(), { method: "POST", body, timeout: 30000 });
   if (!r.ok) throw new Error("Envio recusado pela Evolution (" + r.status + ").");
   return (r.data && r.data.key && r.data.key.id) || "";
 }
 
-module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText };
+// Liga o aviso de mensagens recebidas (respostas dos hotéis) para o painel.
+async function setWebhook(url) {
+  const r = await call("/webhook/set/" + inst(), { method: "POST", body: { webhook: { enabled: true, url, byEvents: false, base64: false, events: ["MESSAGES_UPSERT"] } } });
+  if (!r.ok) throw new Error("Não consegui ligar o recebimento de respostas (" + r.status + ").");
+}
+
+async function getWebhook() {
+  const r = await call("/webhook/find/" + inst());
+  return r.ok ? r.data : null;
+}
+
+// Segredo do endereço do webhook, derivado da chave da Evolution (sem variável nova).
+function webhookToken() {
+  const c = config();
+  return require("crypto").createHash("sha256").update("helgo-webhook\0" + (c ? c.key : "")).digest("hex").slice(0, 40);
+}
+
+module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText, setWebhook, getWebhook, webhookToken };

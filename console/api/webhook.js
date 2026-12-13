@@ -1,0 +1,144 @@
+// Recebe da Evolution API as mensagens que chegam no chip e responde
+// automaticamente os hotéis que nós contatamos. Mensagens de qualquer outro
+// número são ignoradas. Endereço protegido por um segredo na URL.
+const store = require("../lib/store.js");
+const evo = require("../lib/evolution.js");
+const agent = require("../lib/agent.js");
+const shared = require("../shared.js");
+const { readJsonBody } = require("../lib/http.js");
+const crypto = require("crypto");
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || ""));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+function replyHoursOk(now = new Date()) {
+  const [h0, h1] = String(process.env.WA_REPLY_HOURS || "7-22").split("-").map(Number);
+  const h = Number(now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
+  return h >= (Number.isInteger(h0) ? h0 : 7) && h < (Number.isInteger(h1) ? h1 : 22);
+}
+
+function extract(item) {
+  const key = item.key || {};
+  const jid = String(key.remoteJid || "");
+  if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) return null;
+  // Contas com identificador oculto (@lid) trazem o telefone em outro campo.
+  const phoneJid = jid.endsWith("@lid") ? String(key.remoteJidAlt || key.senderPn || item.senderPn || "") : jid;
+  const number = phoneJid.split("@")[0].replace(/\D/g, "");
+  const m = item.message || {};
+  const text = m.conversation || (m.extendedTextMessage && m.extendedTextMessage.text) ||
+    (m.imageMessage && m.imageMessage.caption) || (m.videoMessage && m.videoMessage.caption) || "";
+  const kind = text ? "texto" : (m.audioMessage ? "áudio" : m.imageMessage ? "imagem" : m.videoMessage ? "vídeo" : m.documentMessage ? "documento" : m.stickerMessage ? "figurinha" : "outro");
+  return { id: String(key.id || ""), fromMe: Boolean(key.fromMe), number, text: String(text).slice(0, 4000), kind };
+}
+
+async function updateContact(key, conv, state) {
+  const prev = (await store.getContact(key)) || {};
+  if (prev.state === state && !conv) return;
+  const at = new Date().toISOString();
+  const record = { ...prev, updatedAt: at };
+  if (state && prev.state !== state && !(prev.state === "interessado" && state === "respondeu")) {
+    record.state = state;
+    record.history = (prev.history || []).concat({ state, at, via: "atendimento" }).slice(-30);
+  }
+  if (conv) { record.conversa = conv.resumo || ""; record.proximoPasso = conv.proximo || ""; }
+  await store.setContact(key, record);
+}
+
+async function handle(msg) {
+  if (!msg.id || !msg.number) return "sem dados";
+  if (!(await store.wa.firstTime(msg.id))) return "repetida";
+  const key = await store.wa.keyForNumber(msg.number);
+  if (!key) return "número fora da prospecção";
+
+  // Uma conversa por vez: se outra mensagem do mesmo hotel está sendo tratada, espera.
+  let locked = false;
+  for (let i = 0; i < 12 && !(locked = await store.wa.lockConv(key, 55)); i++) await new Promise(r => setTimeout(r, 2500));
+  try {
+    const now = new Date().toISOString();
+    const conv = (await store.wa.getConv(key)) || { name: "", number: msg.number, auto: true, replies: 0, status: "conversando", messages: [] };
+    conv.updatedAt = now;
+
+    if (msg.fromMe) {
+      if (await store.wa.isOurs(msg.id)) return "nossa";
+      // Alguém respondeu pelo celular: a pessoa assumiu a conversa.
+      conv.messages.push({ from: "nos", text: msg.text || "(" + msg.kind + ")", at: now, human: true });
+      conv.auto = false;
+      conv.status = conv.status === "aguardando" ? "conversando" : conv.status;
+      await store.wa.setConv(key, conv);
+      return "humano assumiu";
+    }
+
+    conv.messages.push({ from: "hotel", text: msg.text || "(" + msg.kind + ")", at: now });
+    if (conv.status === "aguardando") conv.status = "conversando";
+
+    const [auto, st] = await Promise.all([store.wa.autoEnabled(), store.wa.state(new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }))]);
+    let why = "";
+    if (!auto) why = "respostas automáticas desligadas";
+    else if (st.paused) why = "envios pausados";
+    else if (!conv.auto) why = "conversa com uma pessoa";
+    else if (!process.env.ANTHROPIC_API_KEY) why = "sem chave da IA";
+    else if (!replyHoursOk()) why = "fora do horário de resposta";
+    else if (!msg.text) { why = "mensagem em " + msg.kind; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Hotel mandou " + msg.kind + ". Ouça/veja e responda pelo celular."; }
+    else if (conv.replies >= agent.MAX_AUTO_REPLIES) { why = "limite de respostas automáticas"; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Conversa longa: assuma pelo celular."; }
+
+    if (why) {
+      conv.pending = true;
+      await store.wa.setConv(key, conv);
+      await updateContact(key, conv, conv.status === "precisa_humano" ? "respondeu" : "respondeu");
+      return "sem resposta automática: " + why;
+    }
+
+    const terms = shared.cleanTerms((await store.getTerms()) || {});
+    let out;
+    try {
+      out = await agent.decide(conv, terms);
+    } catch (e) {
+      conv.status = "precisa_humano"; conv.auto = false; conv.pending = true;
+      conv.proximo = "A IA falhou (" + e.message + "). Responda pelo celular.";
+      await store.wa.setConv(key, conv);
+      await updateContact(key, conv, "respondeu");
+      return "erro da IA";
+    }
+    conv.resumo = String(out.resumo || "").slice(0, 300);
+    conv.proximo = String(out.proximo_passo || "").slice(0, 300);
+    conv.status = out.status;
+    conv.pending = out.status === "precisa_humano" || out.status === "interessado";
+    if (out.enviar && out.resposta) {
+      const delay = 3000 + Math.floor(Math.random() * 5000);
+      const id = await evo.sendText(conv.number || msg.number, out.resposta, delay);
+      await store.wa.markOurs(id);
+      conv.messages.push({ from: "nos", text: out.resposta, at: new Date().toISOString(), auto: true });
+      conv.replies = (conv.replies || 0) + 1;
+    }
+    // Depois de interesse, recusa ou pedido para parar, a IA sai da conversa.
+    if (out.status !== "conversando") conv.auto = false;
+    await store.wa.setConv(key, conv);
+    await updateContact(key, conv, agent.contactState(out.status));
+    await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: out.enviar ? "resposta_auto" : "lida", detail: out.status });
+    return "respondida: " + out.status;
+  } finally {
+    if (locked) await store.wa.unlockConv(key);
+  }
+}
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
+  if (!evo.config() || !store.isConfigured()) return res.status(503).json({ error: "Não configurado." });
+  if (!safeEqual(req.query && req.query.token, evo.webhookToken())) return res.status(401).json({ error: "Não autorizado." });
+  const body = readJsonBody(req) || {};
+  const event = String(body.event || "").toLowerCase().replace(/_/g, ".");
+  if (event !== "messages.upsert") return res.status(200).json({ ignored: event || "sem evento" });
+  const items = Array.isArray(body.data) ? body.data : [body.data].filter(Boolean);
+  const results = [];
+  for (const item of items.slice(0, 10)) {
+    const msg = extract(item);
+    if (!msg) { results.push("ignorada"); continue; }
+    try { results.push(await handle(msg)); } catch (e) { results.push("erro: " + e.message); }
+  }
+  return res.status(200).json({ results });
+};
+
+module.exports.extract = extract;

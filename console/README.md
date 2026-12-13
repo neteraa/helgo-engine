@@ -28,6 +28,11 @@ WhatsApp automático (Fase 2, Evolution API):
 - Freios: `WA_DAILY_LIMIT` (padrão 15), `WA_MIN_GAP_SECONDS` (padrão 90; o intervalo real é aleatório até o dobro), `WA_HOURS` (padrão `8-19`, horário de Brasília).
 - Precisa do Upstash ligado. Cada envio é um clique num lugar revisado; nada sai em massa.
 
+Atendimento automático das respostas:
+- Botão "Ligar respostas automáticas" no painel: cadastra na Evolution o aviso de mensagens recebidas (`/api/webhook`, protegido por um segredo derivado da chave da Evolution).
+- A IA só responde números que nós contatamos, usa só as condições da permuta, e passa a conversa para a pessoa quando o hotel topa, pergunta algo que ela não sabe, manda áudio/foto ou chega a 8 respostas. Se alguém responder pelo celular, a IA sai daquela conversa.
+- `WA_REPLY_HOURS` (padrão `7-22`) e `AI_REPLY_EFFORT` (padrão `low`).
+
 Opcionais: `AI_MODEL` (padrão `claude-opus-5-5`) e `AI_EFFORT` (padrão `medium`).
 
 Nunca grave senhas, tokens ou chaves no Git. A Vercel instala as dependências de `console/package.json`.
