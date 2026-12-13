@@ -717,6 +717,22 @@
 
   // ---------- lugares (todas as buscas juntas) ----------
   const places = { list: [], byKey: new Map(), jobs: [], loading: false, loadedAt: 0, page: 0, perPage: 50, open: null };
+  function ufOf(lead) {
+    if (lead.state && /^[A-Z]{2}$/.test(lead.state)) return lead.state;
+    const m = String(lead.address || "").match(/\b([A-Z]{2}),\s*\d{5}-?\d{3}/) || String(lead.address || "").match(/-\s*([A-Z]{2})\s*(,|$)/);
+    return m ? m[1] : "";
+  }
+  function fillSelect(id, values, allLabel) {
+    const sel = $(id), cur = sel.value;
+    sel.innerHTML = '<option value="">' + allLabel + "</option>" + values.map(([v, n]) => '<option value="' + esc(v) + '">' + esc(v) + " (" + n + ")</option>").join("");
+    sel.value = values.some(([v]) => v === cur) ? cur : "";
+  }
+  function refreshFilterOptions() {
+    const count = (fn, list) => { const m = new Map(); for (const p of list) { const v = fn(p.lead); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((a, b) => a[0].localeCompare(b[0], "pt-BR")); };
+    fillSelect("fUf", count(ufOf, places.list), "Todos os estados");
+    const uf = $("fUf").value;
+    fillSelect("fCity", count(cityOf, uf ? places.list.filter(p => ufOf(p.lead) === uf) : places.list), "Todas as cidades");
+  }
   function cityOf(lead) {
     if (lead.city) return lead.city;
     const m = String(lead.address || "").match(/,\s*([^,]+?)\s*-\s*[A-Z]{2}\b/);
@@ -752,6 +768,7 @@
         }
       }
       places.list = [...places.byKey.values()];
+      refreshFilterOptions();
       places.loadedAt = Date.now();
     } catch (e) {
       if (!(e instanceof LoginRequired)) $("placesBody").innerHTML = '<tr><td colspan="5" class="error">' + esc(e.message) + "</td></tr>";
@@ -763,12 +780,21 @@
   function filteredPlaces() {
     const q = $("fText").value.trim().toLowerCase();
     const job = $("fJob").value, waf = $("fWa").value, stf = $("fState").value;
+    const uf = $("fUf").value, city = $("fCity").value, type = $("fType").value, igf = $("fIg").value;
     return places.list.filter(p => {
       const l = p.lead, st = (app.contacts[p.key] || {}).state || "nao_abordado";
       if (job && !p.jobs.has(job)) return false;
       const wa = S.whatsappTarget(l);
       if (waf === "cel" && !(wa && !wa.landline)) return false;
       if (waf === "tel" && !wa) return false;
+      if (waf === "sem" && wa) return false;
+      if (uf && ufOf(l) !== uf) return false;
+      if (city && cityOf(l) !== city) return false;
+      if (type && S.lodgingType((l.category || "") + " " + S.leadName(l)) !== type) return false;
+      const ig = S.instagramProfile(l);
+      if (igf === "com" && !ig) return false;
+      if (igf === "sem" && ig) return false;
+      if (stf === "fila" && !(app.queued && app.queued.has(p.key))) return false;
       if (stf === "novo" && S.CONTACTED_STATES.includes(st)) return false;
       if (stf === "contatado" && !S.CONTACTED_STATES.includes(st)) return false;
       if (stf === "quente" && !["respondeu", "interessado"].includes(st)) return false;
@@ -811,7 +837,15 @@
     places.open = places.open === tr.dataset.place ? null : tr.dataset.place;
     renderPlaces();
   });
-  ["fText", "fJob", "fWa", "fState"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => { places.page = 0; places.open = null; renderPlaces(); }));
+  ["fText", "fJob", "fWa", "fState", "fUf", "fCity", "fType", "fIg"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => {
+    if (id === "fUf") refreshFilterOptions();
+    places.page = 0; places.open = null; renderPlaces();
+  }));
+  $("fClear").addEventListener("click", () => {
+    for (const id of ["fText", "fJob", "fState", "fUf", "fCity", "fType", "fIg"]) $(id).value = "";
+    $("fWa").value = "";
+    refreshFilterOptions(); places.page = 0; places.open = null; renderPlaces();
+  });
   $("placesPager").addEventListener("click", ev => { const b = ev.target.closest("button[data-page]"); if (!b || b.disabled) return; places.page = Number(b.dataset.page); places.open = null; renderPlaces(); document.querySelector('[data-pane="lugares"]').scrollIntoView({ behavior: "smooth" }); });
   $("placesReload").addEventListener("click", () => loadPlaces(true));
   $("queueFiltered").addEventListener("click", async () => {
