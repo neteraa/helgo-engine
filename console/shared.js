@@ -175,7 +175,21 @@
     return { "pousada": "a pousada", "resort": "o resort", "hotel fazenda": "o hotel fazenda" }[tipo] || "o hotel";
   }
 
+  // Assinatura que vai no fim da mensagem de WhatsApp. No painel, partes
+  // separadas por "|" viram linhas (ex.: nome | link do Instagram | outro link).
+  function signatureBlock(terms) {
+    return String((terms && terms.assinatura) || "").split("|").map(x => x.trim()).filter(Boolean).join("\n");
+  }
+
+  function withSignature(text, terms) {
+    const sig = signatureBlock(terms);
+    const body = String(text || "").trim();
+    if (!sig || body.endsWith(sig)) return body;
+    return body + "\n\n" + sig;
+  }
+
   return {
+    signatureBlock, withSignature,
     CONTACT_STATES, STATE_IDS, CONTACTED_STATES, TERMS_FIELDS, DEFAULT_TERMS,
     digits, safeUrl, brazilPhone, whatsappTarget, whatsappUrl, instagramProfile,
     leadKey, leadName, cleanTerms, missingTerms, lodgingType, lodgingArticle

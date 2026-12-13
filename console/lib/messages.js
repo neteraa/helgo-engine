@@ -10,8 +10,8 @@ const SYSTEM_PROMPT = `Você escreve a primeira mensagem de uma proposta de parc
 A proposta: hospedagem em troca de um pacote de divulgação e produção de conteúdo. Não é venda de serviço de marketing.
 
 Escreva duas mensagens diferentes para o mesmo estabelecimento:
-- whatsapp: curta (até cerca de 450 caracteres), natural, profissional e direta. Cumprimento simples, quem está falando, a ideia da permuta em uma ou duas frases e um convite para conversar.
-- instagram: DM ainda mais curta (até cerca de 300 caracteres) e mais conversacional, adequada ao Direct. Não copie a mensagem do WhatsApp com outras palavras: mude a abertura, a ordem e o gancho.
+- whatsapp: bem curta (até cerca de 280 caracteres, 3 frases no máximo), natural e direta. Cumprimento simples, quem está falando em poucas palavras, a ideia da permuta em uma frase e um convite para conversar. Não escreva assinatura, @ nem links: a assinatura com os links do Instagram é colocada automaticamente no fim.
+- instagram: DM curta (até cerca de 250 caracteres) e mais conversacional, adequada ao Direct. Não copie a mensagem do WhatsApp com outras palavras: mude a abertura, a ordem e o gancho.
 
 Regras obrigatórias:
 - Use o nome correto do estabelecimento.
@@ -101,13 +101,10 @@ function templateMessages(lead, terms) {
   const entregas = [t("fotos") && t("fotos") + " fotos", t("videos") && t("videos") + " vídeos", t("reels") && t("reels") + " Reels"].filter(Boolean);
   const linhas = [];
   linhas.push("Olá, tudo bem? " + (quem ? quem + "." : ""));
-  linhas.push("Estou buscando parceiros de hospedagem" + cidade + " e adoraria propor uma permuta para " + (tipo === "pousada" ? "a " : "o ") + nome +
-    ": hospedagem em troca de " + pacote.charAt(0).toLowerCase() + pacote.slice(1) +
-    (entregas.length ? " (" + entregas.join(", ") + ")" : "") + (t("diarias") ? ", por " + t("diarias") : "") + ".");
-  if (t("audiencia")) linhas.push("Hoje temos " + t("audiencia") + ".");
-  linhas.push("Podemos conversar sobre essa possibilidade?");
-  if (t("assinatura")) linhas.push(t("assinatura"));
-  const whatsapp = linhas.join("\n\n");
+  linhas.push("Queria propor uma permuta para " + (tipo === "pousada" ? "a " : "o ") + nome + cidade +
+    ": hospedagem em troca de conteúdo e divulgação no Instagram" + (entregas.length ? " (" + entregas.join(", ") + ")" : "") +
+    (t("audiencia") ? ", para " + t("audiencia") : "") + ". Podemos conversar?");
+  const whatsapp = shared.withSignature(linhas.join("\n\n"), terms);
   const instagram =
     "Oi, equipe " + nome + "! " + (quem ? quem + ". " : "") +
     "Tenho uma proposta de permuta para " + shared.lodgingArticle(tipo) + " de vocês: hospedagem em troca de conteúdo e divulgação" +
@@ -143,7 +140,7 @@ async function generateWithClaude(lead, terms, site) {
   const out = JSON.parse(text);
   if (!validate(out)) throw new Error("A IA devolveu mensagens inválidas ou iguais.");
   return {
-    whatsapp: out.whatsapp.trim(),
+    whatsapp: shared.withSignature(out.whatsapp, terms),
     instagram: out.instagram.trim(),
     dados_usados: (out.dados_usados || []).slice(0, 10).map(s => clip(s, 120)),
     alertas: (out.alertas || []).slice(0, 5).map(s => clip(s, 200))

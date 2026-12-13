@@ -226,8 +226,8 @@ test("mensagem sem IA cita o tipo certo", () => {
   const M = require("../lib/messages.js");
   const out = M.templateMessages({ title: "Resort Vale Encantado", category: "Resort", city: "Gramado" }, {});
   assert.match(out.instagram, /o resort de vocês/);
-  assert.match(out.whatsapp, /permuta para o Resort Vale Encantado:/);
-  assert.match(M.templateMessages({ title: "Pousada do Sol", category: "Pousada" }, {}).whatsapp, /para a Pousada do Sol:/);
+  assert.match(out.whatsapp, /permuta para o Resort Vale Encantado em Gramado:/);
+  assert.match(M.templateMessages({ title: "Pousada do Sol", category: "Pousada" }, {}).whatsapp, /para a Pousada do Sol: /);
   const fz = M.templateMessages({ title: "Hotel Fazenda Boa Vista", category: "Hotel fazenda" }, {});
   assert.match(fz.instagram, /o hotel fazenda de vocês/);
 });
@@ -416,4 +416,11 @@ test("atendimento automático: responde só quem contatamos, passa para a pessoa
   } finally {
     evoServer.close(); aiServer.close(); kvServer.close();
   }
+});
+
+test("assinatura com links entra sempre no fim do WhatsApp", () => {
+  const terms = { assinatura: "Aline | https://www.instagram.com/a | https://www.instagram.com/b" };
+  assert.equal(S.withSignature("Oi!", terms), "Oi!\n\nAline\nhttps://www.instagram.com/a\nhttps://www.instagram.com/b");
+  assert.equal(S.withSignature(S.withSignature("Oi!", terms), terms), S.withSignature("Oi!", terms));
+  assert.equal(S.withSignature("Oi!", {}), "Oi!");
 });
