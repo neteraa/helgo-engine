@@ -622,17 +622,22 @@
     if (!w.aiReplies) notes.push("Falta a chave da IA (ANTHROPIC_API_KEY) na Vercel: sem ela nada é respondido automaticamente.");
     notes.push("Se você responder um hotel pelo celular, a IA sai daquela conversa.");
     $("waAutoInfo").textContent = notes.join(" ");
-    const convs = w.convs || [];
-    if (!convs.length) { $("waConvs").innerHTML = '<div class="muted">Nenhuma conversa ainda. Quando um hotel responder, aparece aqui.</div>'; return; }
-    const order = { precisa_humano: 0, interessado: 1, conversando: 2, aguardando: 3, sem_interesse: 4, nao_contatar: 5 };
-    convs.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
-    $("waConvs").innerHTML = convs.filter(c => c.status !== "aguardando").map(c => {
-      const last = (c.last || []).map(m => "<div class=\"muted\"><b>" + (m.from === "hotel" ? "Hotel" : (m.auto ? "IA" : "Nós")) + ":</b> " + esc(m.text) + "</div>").join("");
-      return '<div class="job"><div class="jobtop"><strong>' + esc(c.name || c.key) + '</strong><span class="pill">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
+    const convs = (w.convs || []).filter(c => c.status !== "aguardando");
+    const waiting = (w.convs || []).length - convs.length;
+    const item = (c, showNext) => {
+      const last = (c.last || []).map(m => '<div class="msgline"><b>' + (m.from === "hotel" ? "Hotel" : (m.auto ? "IA" : "Nós")) + ":</b> " + esc(m.text) + "</div>").join("");
+      return '<div class="conv"><div class="top"><strong>' + esc(c.name || c.key) + (c.number ? ' <span class="muted">+' + esc(c.number) + "</span>" : "") + '</strong><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
         (c.resumo ? '<div class="muted">' + esc(c.resumo) + "</div>" : "") +
-        (c.proximo ? '<div class="warn">Próximo passo: ' + esc(c.proximo) + "</div>" : "") + last +
-        '<div class="actions"><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></div>";
-    }).join("") + '<div class="muted">' + convs.filter(c => c.status === "aguardando").length + " aguardando resposta.</div>";
+        (showNext && c.proximo ? '<div class="warn">' + esc(c.proximo) + "</div>" : "") +
+        "<details><summary>ver mensagens</summary>" + last + '<div class="actions"><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></details></div>";
+    };
+    const hot = convs.filter(c => c.status === "interessado" || c.status === "precisa_humano");
+    const live = convs.filter(c => c.status === "conversando");
+    const done = convs.filter(c => !hot.includes(c) && !live.includes(c));
+    $("waHotList").innerHTML = hot.length ? hot.map(c => item(c, true)).join("") + '<div class="muted" style="margin-top:6px">Responda pelo WhatsApp do chip. Quando você responde, a IA sai da conversa.</div>' : '<div class="muted">Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.</div>';
+    $("waConvs").innerHTML = live.length ? live.map(c => item(c, false)).join("") : '<div class="muted">Nenhuma conversa em andamento.</div>';
+    $("waDone").innerHTML = (waiting ? '<div class="muted" style="margin-top:8px">' + waiting + " hotéis receberam a mensagem e ainda não responderam.</div>" : "") +
+      (done.length ? '<details style="margin-top:8px"><summary>Encerradas (' + done.length + ")</summary>" + done.map(c => item(c, true)).join("") + "</details>" : "");
   }
   $("waAuto").addEventListener("click", async () => {
     $("waError").textContent = "";
@@ -643,7 +648,7 @@
       await waRefresh();
     } catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
-  $("waConvs").addEventListener("click", async ev => {
+  $("waPanel").addEventListener("click", async ev => {
     const b = ev.target.closest("button[data-conv-auto]");
     if (!b) return;
     try { await postJson("/api/whatsapp", { action: "conv-auto", key: b.dataset.convAuto, on: b.dataset.on === "1" }); await waRefresh(); }

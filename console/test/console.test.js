@@ -650,6 +650,8 @@ test("atendente automático do hotel: pede uma pessoa uma vez, sem IA, e depois 
   assert.equal(agent.looksAutomated("Olá! Digite 1 para reservas, 2 para eventos", conv), true);
   assert.equal(agent.looksAutomated("Obrigado por entrar em contato! Em breve retornaremos.", conv), true);
   assert.equal(agent.looksAutomated("Oi Aline, como funciona a permuta?", conv), false);
+  assert.equal(agent.looksAutomated("Certo, seu audio foi recebido! Por favor, aguarde alguns minutinhos, que um de nossos atendentes virá lhe atender", conv), true);
+  assert.equal(agent.looksAutomated("Já encaminhei para avaliação da equipe. O atendimento funciona de segunda a sexta.", conv), false);
   const now = new Date().toISOString();
   assert.equal(agent.looksAutomated("oi", { messages: [{ from: "hotel", at: now }, { from: "hotel", at: now }, { from: "hotel", at: now }] }), true);
 

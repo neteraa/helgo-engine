@@ -11,7 +11,7 @@ const STATUS = ["conversando", "interessado", "sem_interesse", "nao_contatar", "
 
 // Respostas típicas de robô/atendente automático do hotel. Quando aparecem,
 // não gastamos IA: pedimos uma vez para falar com uma pessoa e paramos.
-const BOT_PATTERNS = /(digite\s*\d|escolha (uma|a) op[cç][aã]o|op[cç][aã]o\s*\d|menu (principal|de op)|\b1\s*[-–).]\s*\w+.*\b2\s*[-–).]|mensagem autom[aá]tica|resposta autom[aá]tica|assistente virtual|atendente virtual|sou (a|o) (assistente|atendente|rob[oô])|em breve (retornaremos|responderemos|entraremos)|retornaremos (o mais breve|em breve)|nosso hor[aá]rio de atendimento|fora do (nosso )?hor[aá]rio|agradecemos (o|seu) contato|obrigad[oa] por entrar em contato)/i;
+const BOT_PATTERNS = /(digite\s*\d|escolha (uma|a) op[cç][aã]o|op[cç][aã]o\s*\d|menu (principal|de op)|\b1\s*[-–).]\s*\w+.*\b2\s*[-–).]|mensagem autom[aá]tica|resposta autom[aá]tica|assistente virtual|atendente virtual|sou (a|o) (assistente|atendente|rob[oô])|em breve (retornaremos|responderemos|entraremos)|retornaremos (o mais breve|em breve)|nosso hor[aá]rio de atendimento|fora do (nosso )?hor[aá]rio|agradecemos (o|seu) contato|obrigad[oa] por entrar em contato|aguarde (alguns|um) (minut|moment|instante)|um de nossos atendentes|selecion(e|ar) uma das|n[aã]o entendi (sua|a) (quest|mensag|pergunt)|n[aã]o consegui te entender|seu [aá]udio foi recebido|clique (nas|em uma das) op)/i;
 const ASK_HUMAN = "Oi, tudo bem? Consegue me passar para alguém da equipe, de reservas ou marketing? É sobre uma proposta de parceria de divulgação. Obrigada!";
 
 function looksAutomated(text, conv) {
