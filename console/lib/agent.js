@@ -98,6 +98,7 @@ async function decide(conv, terms) {
     system: systemPrompt(terms),
     messages: toMessages(conv)
   });
+  await require("./usage.js").recordAI("resposta", response);
   if (response.stop_reason === "refusal") throw new Error("A IA recusou responder.");
   const text = response.content.filter(b => b.type === "text").map(b => b.text).join("");
   const out = JSON.parse(text);

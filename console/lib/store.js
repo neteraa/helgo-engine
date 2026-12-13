@@ -189,4 +189,33 @@ const wa = {
   }
 };
 
-module.exports = { isConfigured, getTerms, setTerms, getContacts, getContact, setContact, tooManyLoginAttempts, wa };
+// ---------- custos (IA e voz) ----------
+// Guardado por mês e por dia (fuso de Brasília). Dólares em micro-dólares inteiros.
+function monthDay(now = new Date()) {
+  const d = now.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  return { month: d.slice(0, 7), day: d };
+}
+
+async function addUsage(fields) {
+  if (!isConfigured()) return;
+  try {
+    const { month, day } = monthDay();
+    for (const key of [PREFIX + "usage:" + month, PREFIX + "usage:" + day]) {
+      for (const [f, v] of Object.entries(fields)) if (v) await command(["HINCRBY", key, f, String(Math.round(v))]);
+      await command(["EXPIRE", key, String(400 * 86400)]);
+    }
+  } catch {}
+}
+
+async function getUsage() {
+  const { month, day } = monthDay();
+  const read = async k => {
+    const flat = (await command(["HGETALL", PREFIX + "usage:" + k])) || [];
+    const o = {};
+    for (let i = 0; i + 1 < flat.length; i += 2) o[flat[i]] = Number(flat[i + 1]) || 0;
+    return o;
+  };
+  return { month: await read(month), today: await read(day), monthKey: month };
+}
+
+module.exports = { addUsage, getUsage, isConfigured, getTerms, setTerms, getContacts, getContact, setContact, tooManyLoginAttempts, wa };

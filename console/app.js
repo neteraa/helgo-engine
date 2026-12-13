@@ -581,6 +581,7 @@
         '<span class="' + (w.auto && w.webhook && w.aiReplies ? "good" : "bad") + '">Respostas automáticas: <b>' + (w.auto && w.webhook && w.aiReplies ? "ligadas" : "desligadas") + "</b></span>" +
         (w.paused ? '<span class="bad"><b>ENVIOS PAUSADOS</b></span>' : "") +
         (hotN ? '<span class="hot">Precisam de você: <b>' + hotN + "</b></span>" : "");
+      renderCost(w);
       if (places.list.length) renderPlaces();
       const hot = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
       $("tabHot").hidden = !hot; $("tabHot").textContent = hot;
@@ -591,6 +592,25 @@
       if (!(e instanceof LoginRequired)) { $("waStatus").textContent = "erro"; $("waError").textContent = e.message; }
     }
   }
+  // Gastos de IA (Anthropic) do mês, contra o orçamento (AI_BUDGET_USD, padrão US$ 30).
+  function renderCost(w) {
+    const m = (w.usage && w.usage.month) || {}, t = (w.usage && w.usage.today) || {};
+    const usd = (m.usd_micros || 0) / 1e6, usdToday = (t.usd_micros || 0) / 1e6;
+    const budget = w.budgetUsd || 30;
+    const pct = Math.min(100, (usd / budget) * 100);
+    const msgs = (m.ai_primeira || 0) + (m.ai_resposta || 0);
+    const fmt = v => "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 3 : 2 });
+    const bar = $("costBar");
+    bar.style.width = Math.max(pct, usd > 0 ? 1 : 0) + "%";
+    bar.className = pct >= 90 ? "badc" : pct >= 70 ? "warnc" : "";
+    $("costInfo").innerHTML = "<b>" + fmt(usd) + "</b> de " + fmt(budget) + " (" + pct.toFixed(pct < 10 ? 1 : 0) + "%) · hoje " + fmt(usdToday) +
+      "<br>" + (m.ai_primeira || 0) + " primeiras mensagens e " + (m.ai_resposta || 0) + " respostas escritas pela IA" + (msgs ? " · média " + fmt(usd / msgs) + " por mensagem" : "") +
+      "<br>Voz (ElevenLabs): " + (m.tts_calls || 0) + " áudios gerados (" + (m.tts_chars || 0).toLocaleString("pt-BR") + " caracteres) e " + (m.stt_calls || 0) + " áudios transcritos. Esse consumo sai dos créditos do seu plano do ElevenLabs." +
+      "<br><span class=\"muted\">Valores da IA estimados pela tabela oficial de preços da Anthropic; o valor exato aparece no console da Anthropic. Contagem começou hoje.</span>";
+    const sb = $("statusBar");
+    if (sb && !sb.querySelector(".cost")) sb.insertAdjacentHTML("beforeend", '<span class="cost">IA no mês: <b>' + fmt(usd) + "</b> de " + fmt(budget) + "</span>");
+  }
+
   const CONV_STATUS = { atendente_automatico: "robô do hotel", aguardando: "aguardando resposta", conversando: "conversando", interessado: "INTERESSADO", precisa_humano: "PRECISA DE VOCÊ", sem_interesse: "sem interesse", nao_contatar: "não contatar" };
   function renderAuto(w) {
     const on = w.auto && w.webhook;

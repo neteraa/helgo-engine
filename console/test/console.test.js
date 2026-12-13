@@ -253,6 +253,7 @@ function fakeUpstash() {
       case "SISMEMBER": result = sets.has(k) && sets.get(k).has(a[0]) ? 1 : 0; break;
       case "HGET": result = (hashes.get(k) || new Map()).get(a[0]) ?? null; break;
       case "HSET": (hashes.get(k) || hashes.set(k, new Map()).get(k)).set(a[0], a[1]); result = 1; break;
+      case "HINCRBY": { const h = hashes.get(k) || hashes.set(k, new Map()).get(k); h.set(a[0], String(Number(h.get(a[0]) || 0) + Number(a[1]))); result = Number(h.get(a[0])); break; }
       case "HGETALL": result = [...(hashes.get(k) || new Map())].flat(); break;
       case "LPUSH": (lists.get(k) || lists.set(k, []).get(k)).unshift(a[0]); result = 1; break;
       case "LTRIM": result = "OK"; break;
@@ -691,4 +692,26 @@ test("atendente automático do hotel: pede uma pessoa uma vez, sem IA, e depois 
   } finally {
     evoServer.close(); aiServer.close(); kvServer.close();
   }
+});
+
+test("custos: preço por modelo e registro por mês", async () => {
+  const usage = require("../lib/usage.js");
+  assert.deepEqual(usage.priceFor("claude-opus-5-5"), [4, 20]);
+  assert.deepEqual(usage.priceFor("claude-haiku-5-5"), [0.1, 0.5]);
+  assert.equal(usage.costMicros("claude-opus-5-5", { input_tokens: 1000, output_tokens: 500 }), 1000 * 4 + 500 * 20);
+  const kvServer = fakeUpstash();
+  await new Promise(r => kvServer.listen(0, r));
+  try {
+    await withEnv({ KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t" }, async () => {
+      const store = require("../lib/store.js");
+      await usage.recordAI("primeira", { model: "claude-opus-5-5", usage: { input_tokens: 2000, output_tokens: 300 } });
+      await usage.recordAI("resposta", { model: "claude-opus-5-5", usage: { input_tokens: 1000, output_tokens: 100 } });
+      await usage.recordVoice("tts", 180);
+      const u = await store.getUsage();
+      assert.equal(u.month.usd_micros, 2000 * 4 + 300 * 20 + 1000 * 4 + 100 * 20);
+      assert.equal(u.month.ai_primeira, 1);
+      assert.equal(u.month.ai_resposta, 1);
+      assert.equal(u.today.tts_chars, 180);
+    });
+  } finally { kvServer.close(); }
 });

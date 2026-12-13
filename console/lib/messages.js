@@ -134,6 +134,7 @@ async function generateWithClaude(lead, terms, site) {
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content: buildUserContent(lead, terms, site) }]
   });
+  await require("./usage.js").recordAI("primeira", response);
   if (response.stop_reason === "refusal") throw new Error("A IA recusou gerar esta mensagem.");
   if (response.stop_reason === "max_tokens") throw new Error("A resposta da IA veio cortada.");
   const text = response.content.filter(b => b.type === "text").map(b => b.text).join("");
