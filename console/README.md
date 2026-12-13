@@ -1,21 +1,37 @@
 # Helgo Prospector
 
-Painel web e proxy serverless para o motor MapReach executado no Railway.
+Painel web para achar hotéis e pousadas no Google Maps (motor MapReach no Railway) e preparar, para cada um, uma mensagem de permuta personalizada para WhatsApp e Instagram.
 
 ## Estrutura
-- `console/index.html`: painel web, pesquisa por segmento/cidade e carteira de leads.
-- `console/api/mapreach.js`: proxy serverless; mantém o token do motor no servidor.
-- O motor de coleta é executado no serviço Railway `mapreach-engine-test`, no branch `mapreach-engine-test`.
+- `index.html`, `app.js`, `shared.js`: o painel (com login).
+- `api/login.js`: entrada e saída com senha única (cookie de sessão assinado, 12 horas).
+- `api/mapreach.js`: proxy para o motor; o token do motor fica só no servidor.
+- `api/state.js`: guarda as condições da permuta e o estado de contato de cada lugar.
+- `api/messages.js`: lê o site do lugar e gera as duas mensagens (IA ou modelo simples).
+- `lib/`: autenticação, armazenamento (Upstash Redis), leitura segura de sites e geração das mensagens.
+- `test/`: testes (`npm test`).
 
-## Configuração do painel
-Variáveis privadas na Vercel:
-- `MAPREACH_URL`: URL pública do serviço Railway.
-- `MAPREACH_TOKEN`: token de API do MapReach.
+## Variáveis de ambiente na Vercel
+Obrigatórias:
+- `PROSPECTOR_PASSWORD`: senha do painel (mínimo 8 caracteres). Sem ela o painel fica travado.
+- `MAPREACH_URL` e `MAPREACH_TOKEN`: endereço e token do motor no Railway (já existentes).
 
-Nunca grave tokens, chaves ou credenciais no Git.
+Recomendadas:
+- `PROSPECTOR_SESSION_SECRET`: texto aleatório longo para assinar a sessão.
+- `ANTHROPIC_API_KEY`: liga as mensagens escritas por IA. Sem ela, o painel usa um modelo simples.
+- Integração Upstash Redis da Vercel (`KV_REST_API_URL` e `KV_REST_API_TOKEN`, ou `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN`): guarda condições e contatos no servidor e limita tentativas de senha. Sem ela, os registros ficam só no navegador.
 
-## Dados exibidos
-Cada lead pode incluir nome, categoria, endereço, telefone, e-mail, site, links sociais e URL do Google Maps. O painel transforma telefone em link de ligação, usa links públicos de WhatsApp quando encontrados (ou abre conversa pelo número informado) e identifica perfis públicos do Instagram quando disponíveis.
+Opcionais: `AI_MODEL` (padrão `claude-opus-5-5`) e `AI_EFFORT` (padrão `medium`).
 
-## Execução
-O painel consulta a API MapReach e não depende do computador do usuário. O estado das campanhas e os resultados ficam no armazenamento persistente do serviço Railway.
+Nunca grave senhas, tokens ou chaves no Git. A Vercel instala as dependências de `console/package.json`.
+
+## Como usar
+1. Entre com a senha.
+2. Preencha e confirme as condições da permuta. Campos vazios nunca aparecem nas mensagens.
+3. Busque hotéis e pousadas por cidade.
+4. Em cada lugar, toque em "Preparar mensagens", revise e edite.
+5. WhatsApp: abre a conversa com o texto pronto (só para celulares; fixo não vira WhatsApp).
+6. Instagram: copia a mensagem e abre o perfil; cole na DM e envie.
+7. Depois de enviar, marque "Contato iniciado". Abrir o canal não marca nada sozinho.
+
+Não há envio automático. Disparo em massa de DM no Instagram pode bloquear a conta e vai contra as regras da plataforma. O envio automático por WhatsApp (Evolution API) fica para a Fase 2.

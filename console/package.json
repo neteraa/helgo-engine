@@ -1,0 +1,8 @@
+{
+  "name": "helgo-prospector-console",
+  "private": true,
+  "description": "Painel do Helgo Prospector (Vercel): login, busca via MapReach, mensagens de permuta por hotel.",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.20.0" }
+}
