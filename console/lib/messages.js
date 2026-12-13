@@ -93,18 +93,25 @@ function templateMessages(lead, terms) {
   const f = leadFacts(lead);
   const nome = f.nome || "vocês";
   const tipo = shared.lodgingType(f.categoria + " " + f.nome);
+  const t = k => String(terms[k] || "").replace(/\s+/g, " ").trim().replace(/\.$/, "");
   const cidade = f.cidade ? " em " + f.cidade : "";
-  const quem = terms.apresentacao ? terms.apresentacao.replace(/\s+/g, " ").trim() : "";
-  const assinatura = terms.assinatura ? "\n" + terms.assinatura : "";
-  const pacote = terms.pacote ? terms.pacote.replace(/\.$/, "") : "divulgação e produção de conteúdo";
-  const whatsapp =
-    "Olá, tudo bem? " + (quem ? quem + " " : "") +
-    "Estou procurando parceiros de hospedagem" + cidade + " e gostaria de propor uma permuta para " + (tipo === "pousada" ? "a " : "o ") + nome +
+  const quem = t("apresentacao");
+  const pacote = t("pacote") || "divulgação e produção de conteúdo";
+  // Só cita números que a pessoa preencheu nas condições.
+  const entregas = [t("fotos") && t("fotos") + " fotos", t("videos") && t("videos") + " vídeos", t("reels") && t("reels") + " Reels"].filter(Boolean);
+  const linhas = [];
+  linhas.push("Olá, tudo bem? " + (quem ? quem + "." : ""));
+  linhas.push("Estou buscando parceiros de hospedagem" + cidade + " e adoraria propor uma permuta para " + (tipo === "pousada" ? "a " : "o ") + nome +
     ": hospedagem em troca de " + pacote.charAt(0).toLowerCase() + pacote.slice(1) +
-    ". Podemos conversar sobre essa possibilidade?" + assinatura;
+    (entregas.length ? " (" + entregas.join(", ") + ")" : "") + (t("diarias") ? ", por " + t("diarias") : "") + ".");
+  if (t("audiencia")) linhas.push("Hoje meu perfil tem " + t("audiencia") + ".");
+  linhas.push("Podemos conversar sobre essa possibilidade?");
+  if (t("assinatura")) linhas.push(t("assinatura"));
+  const whatsapp = linhas.join("\n\n");
   const instagram =
-    "Oi, equipe " + nome + "! " + (quem ? quem + " " : "") +
-    "Tenho uma proposta de parceria por permuta para " + shared.lodgingArticle(tipo) + " de vocês: hospedagem em troca de conteúdo e divulgação. Posso explicar melhor por aqui?";
+    "Oi, equipe " + nome + "! " + (quem ? quem + ". " : "") +
+    "Tenho uma proposta de permuta para " + shared.lodgingArticle(tipo) + " de vocês: hospedagem em troca de conteúdo e divulgação" +
+    (t("audiencia") ? " para " + t("audiencia") : "") + ". Posso explicar melhor por aqui?";
   return { whatsapp, instagram, dados_usados: ["nome", f.cidade ? "cidade" : null].filter(Boolean), alertas: ["Mensagem simples, sem IA: configure ANTHROPIC_API_KEY para mensagens personalizadas."] };
 }
 
