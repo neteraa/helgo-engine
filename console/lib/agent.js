@@ -5,9 +5,26 @@
 const shared = require("../shared.js");
 
 const DEFAULT_MODEL = "claude-opus-5-5";
-const MAX_AUTO_REPLIES = 8;
+const MAX_AUTO_REPLIES = 6;
 
-const STATUS = ["conversando", "interessado", "sem_interesse", "nao_contatar", "precisa_humano"];
+const STATUS = ["conversando", "interessado", "sem_interesse", "nao_contatar", "precisa_humano", "atendente_automatico"];
+
+// Respostas típicas de robô/atendente automático do hotel. Quando aparecem,
+// não gastamos IA: pedimos uma vez para falar com uma pessoa e paramos.
+const BOT_PATTERNS = /(digite\s*\d|escolha (uma|a) op[cç][aã]o|op[cç][aã]o\s*\d|menu (principal|de op)|\b1\s*[-–).]\s*\w+.*\b2\s*[-–).]|mensagem autom[aá]tica|resposta autom[aá]tica|assistente virtual|atendente virtual|sou (a|o) (assistente|atendente|rob[oô])|em breve (retornaremos|responderemos|entraremos)|retornaremos (o mais breve|em breve)|nosso hor[aá]rio de atendimento|fora do (nosso )?hor[aá]rio|agradecemos (o|seu) contato|obrigad[oa] por entrar em contato)/i;
+const ASK_HUMAN = "Oi, tudo bem? Consegue me passar para alguém da equipe, de reservas ou marketing? É sobre uma proposta de parceria de divulgação. Obrigada!";
+
+function looksAutomated(text, conv) {
+  if (BOT_PATTERNS.test(String(text || ""))) return true;
+  // várias mensagens do hotel em menos de 1 minuto, sem resposta nossa no meio
+  const now = Date.now(), recent = [];
+  for (let i = conv.messages.length - 1; i >= 0; i--) {
+    const m = conv.messages[i];
+    if (m.from !== "hotel") break;
+    if (now - Date.parse(m.at) < 60000) recent.push(m);
+  }
+  return recent.length >= 3;
+}
 
 const OUTPUT_SCHEMA = {
   type: "object",
@@ -30,6 +47,9 @@ Você escreve em nome de quem assinou a primeira mensagem, em primeira pessoa, e
 Condições da permuta definidas pela equipe (é a única fonte do que pode ser oferecido):
 ${lines.join("\n")}
 
+Sobre nós (use para responder perguntas; nunca invente além disso):
+${String(terms.sobre || "").trim() || "(sem informações extras)"}
+
 Seu objetivo: tirar as dúvidas do hotel sobre a parceria, mostrar o valor do conteúdo e levar a conversa até o hotel topar e indicar períodos possíveis para a hospedagem. Quando o hotel topar ou quiser marcar, colete o que faltar (melhor período, tipo de acomodação, nome de quem cuida do marketing) e avise que vai confirmar as datas e os detalhes pessoalmente.
 
 Regras obrigatórias:
@@ -39,6 +59,7 @@ Regras obrigatórias:
 - Se o hotel recusar, agradeça com simpatia em uma frase e use status "sem_interesse".
 - Se pedirem para não mandar mais mensagens, ou mostrarem incômodo, peça desculpas em uma frase e use status "nao_contatar".
 - Se a mensagem for só um "ok", emoji, figurinha ou algo que não pede resposta, use enviar=false.
+- Se o outro lado parecer um robô ou atendente automático do hotel (menu de opções, "mensagem automática", "em breve retornaremos", respostas genéricas que não respondem nada), não converse com ele: peça educadamente para falar com uma pessoa da equipe (reservas ou marketing) e use status "atendente_automatico".
 - Se perguntarem se é um robô ou automático, seja honesto: diga que as primeiras respostas são automáticas e que a pessoa responde em seguida, e use status "precisa_humano".
 - Mensagens marcadas com "(áudio)" foram transcritas automaticamente de um áudio do hotel: podem ter pequenos erros de transcrição. Quando o hotel manda áudio, sua resposta vira um áudio com a voz de quem assina: escreva como se fosse falado, natural, curto, sem links, emojis ou símbolos.
 - Não assine as respostas nem repita links: a apresentação já foi feita na primeira mensagem.
@@ -88,4 +109,4 @@ function contactState(status) {
   return { interessado: "interessado", sem_interesse: "sem_interesse", nao_contatar: "nao_contatar" }[status] || "respondeu";
 }
 
-module.exports = { systemPrompt, toMessages, decide, contactState, MAX_AUTO_REPLIES, STATUS, OUTPUT_SCHEMA };
+module.exports = { systemPrompt, toMessages, decide, contactState, looksAutomated, ASK_HUMAN, MAX_AUTO_REPLIES, STATUS, OUTPUT_SCHEMA };

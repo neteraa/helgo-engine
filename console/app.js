@@ -578,7 +578,7 @@
       if (!(e instanceof LoginRequired)) { $("waStatus").textContent = "erro"; $("waError").textContent = e.message; }
     }
   }
-  const CONV_STATUS = { aguardando: "aguardando resposta", conversando: "conversando", interessado: "INTERESSADO", precisa_humano: "PRECISA DE VOCÊ", sem_interesse: "sem interesse", nao_contatar: "não contatar" };
+  const CONV_STATUS = { atendente_automatico: "robô do hotel", aguardando: "aguardando resposta", conversando: "conversando", interessado: "INTERESSADO", precisa_humano: "PRECISA DE VOCÊ", sem_interesse: "sem interesse", nao_contatar: "não contatar" };
   function renderAuto(w) {
     const on = w.auto && w.webhook;
     $("waAuto").textContent = on ? "Desligar respostas automáticas" : "Ligar respostas automáticas";
@@ -678,7 +678,7 @@
   $("tabs").addEventListener("click", ev => { const b = ev.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 
   // ---------- lugares (todas as buscas juntas) ----------
-  const places = { list: [], byKey: new Map(), jobs: [], loading: false, loadedAt: 0, limit: 150, open: null };
+  const places = { list: [], byKey: new Map(), jobs: [], loading: false, loadedAt: 0, page: 0, perPage: 50, open: null };
   function cityOf(lead) {
     if (lead.city) return lead.city;
     const m = String(lead.address || "").match(/,\s*([^,]+?)\s*-\s*[A-Z]{2}\b/);
@@ -747,11 +747,14 @@
     $("pCount").textContent = list.length + " lugares no filtro";
     if (!list.length) {
       $("placesBody").innerHTML = '<tr><td colspan="5" class="muted">' + (places.loading ? "Carregando lugares…" : all.length ? "Nenhum lugar com esse filtro." : "Nenhum lugar ainda. Faça uma busca na aba \"Nova busca\".") + "</td></tr>";
-      $("placesMore").hidden = true;
+      $("placesPager").innerHTML = "";
       return;
     }
     const label = id => (S.CONTACT_STATES.find(s => s.id === id) || {}).label || id;
-    $("placesBody").innerHTML = list.slice(0, places.limit).map(p => {
+    const pages = Math.max(1, Math.ceil(list.length / places.perPage));
+    if (places.page >= pages) places.page = pages - 1;
+    const start = places.page * places.perPage;
+    $("placesBody").innerHTML = list.slice(start, start + places.perPage).map(p => {
       const l = p.lead, wa = S.whatsappTarget(l), ig = S.instagramProfile(l);
       const st = (app.contacts[p.key] || {}).state || "nao_abordado";
       const waCell = wa ? '<a href="https://wa.me/' + esc(wa.number) + '" target="_blank" rel="noopener noreferrer">+' + esc(wa.number) + "</a>" + (wa.landline ? '<span class="tag">fixo (pode não ter WhatsApp)</span>' : "") : '<span class="muted">—</span>';
@@ -760,7 +763,7 @@
       if (places.open === p.key) row += '<tr><td colspan="5" class="detail" id="placeDetail">' + leadCard(l) + "</td></tr>";
       return row;
     }).join("");
-    $("placesMore").hidden = list.length <= places.limit;
+    $("placesPager").innerHTML = pages > 1 ? '<button data-page="' + (places.page - 1) + '"' + (places.page ? "" : " disabled") + '>‹ Anterior</button><span class="muted">Página ' + (places.page + 1) + " de " + pages + " · " + (start + 1) + "–" + Math.min(list.length, start + places.perPage) + " de " + list.length + '</span><button data-page="' + (places.page + 1) + '"' + (places.page + 1 < pages ? "" : " disabled") + ">Próxima ›</button>" : "";
   }
   $("placesBody").addEventListener("click", ev => {
     if (ev.target.closest("a")) return;
@@ -769,8 +772,8 @@
     places.open = places.open === tr.dataset.place ? null : tr.dataset.place;
     renderPlaces();
   });
-  ["fText", "fJob", "fWa", "fState"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => { places.limit = 150; renderPlaces(); }));
-  $("placesMore").addEventListener("click", () => { places.limit += 150; renderPlaces(); });
+  ["fText", "fJob", "fWa", "fState"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => { places.page = 0; places.open = null; renderPlaces(); }));
+  $("placesPager").addEventListener("click", ev => { const b = ev.target.closest("button[data-page]"); if (!b || b.disabled) return; places.page = Number(b.dataset.page); places.open = null; renderPlaces(); document.querySelector('[data-pane="lugares"]').scrollIntoView({ behavior: "smooth" }); });
   $("placesReload").addEventListener("click", () => loadPlaces(true));
   $("queueFiltered").addEventListener("click", async () => {
     const list = filteredPlaces().map(p => p.lead);

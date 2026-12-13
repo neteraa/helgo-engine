@@ -41,7 +41,7 @@ details summary{cursor:pointer;font-weight:800}
 <div class="filters"><input id="fText" placeholder="Buscar por nome, cidade ou bairro"><select id="fJob"><option value="">Todas as buscas</option></select><select id="fWa"><option value="cel">Com WhatsApp (celular)</option><option value="tel">Com qualquer telefone</option><option value="">Todos</option></select><select id="fState"><option value="">Qualquer estado</option><option value="novo">Ainda não contatados</option><option value="contatado">Já contatados</option><option value="quente">Interessados / responderam</option></select></div>
 <div class="actions"><button id="queueFiltered" type="button">Disparo automático para os lugares filtrados</button><span class="muted" id="pCount"></span></div>
 <div style="overflow-x:auto;margin-top:8px"><table class="ptable"><thead><tr><th>Lugar</th><th class="hide-m">Cidade</th><th>WhatsApp</th><th class="hide-m">Instagram</th><th>Estado</th></tr></thead><tbody id="placesBody"><tr><td colspan="5" class="muted">Carregando lugares…</td></tr></tbody></table></div>
-<div class="actions"><button id="placesMore" type="button" hidden>Mostrar mais</button></div>
+<div class="actions" id="placesPager" style="align-items:center"></div>
 <div class="foot">Clique num lugar para ver os detalhes, preparar a mensagem e enviar. Contatos e perfis vêm de fontes públicas: confira antes de falar com o hotel.</div></section>
 <section class="panel" id="termsPanel" data-pane="condicoes"><details id="termsDetails" open><summary>Condições da permuta <span class="pill" id="termsStatus">não confirmadas</span></summary>
 <div class="muted" style="margin-top:8px">A IA só usa o que estiver aqui. Campo vazio nunca vira promessa na mensagem.</div>
