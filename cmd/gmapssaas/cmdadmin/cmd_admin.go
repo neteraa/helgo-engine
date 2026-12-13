@@ -104,7 +104,7 @@ func runBootstrap(ctx context.Context, _ *cli.Command) error {
 	if err != nil {
 		return fmt.Errorf("failed to create Helgo Prospector API key: %w", err)
 	}
-	fmt.Printf("Bootstrap completed: admin user ready; API key created (prefix %s). Secrets were not printed.\\n", rawKey[:12])
+	fmt.Printf("Bootstrap completed: admin user ready; API key created (prefix %s). Secrets were not printed.\n", rawKey[:12])
 	return nil
 }
 
