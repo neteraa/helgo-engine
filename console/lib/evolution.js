@@ -85,6 +85,13 @@ async function sendAudio(number, base64, delayMs) {
   return (r.data && r.data.key && r.data.key.id) || "";
 }
 
+// Baixa a mídia de uma mensagem recebida (ex.: áudio) em base64.
+async function mediaBase64(messageId) {
+  const r = await call("/chat/getBase64FromMediaMessage/" + inst(), { method: "POST", body: { message: { key: { id: messageId } }, convertToMp4: false }, timeout: 30000 });
+  if (!r.ok || !r.data || !r.data.base64) throw new Error("Não consegui baixar o áudio (" + r.status + ").");
+  return { base64: r.data.base64, mimetype: r.data.mimetype || "audio/ogg" };
+}
+
 // Liga o aviso de mensagens recebidas (respostas dos hotéis) para o painel.
 async function setWebhook(url) {
   const r = await call("/webhook/set/" + inst(), { method: "POST", body: { webhook: { enabled: true, url, byEvents: false, base64: false, events: ["MESSAGES_UPSERT"] } } });
@@ -102,4 +109,4 @@ function webhookToken() {
   return require("crypto").createHash("sha256").update("helgo-webhook\0" + (c ? c.key : "")).digest("hex").slice(0, 40);
 }
 
-module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText, sendAudio, setWebhook, getWebhook, webhookToken };
+module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText, sendAudio, mediaBase64, setWebhook, getWebhook, webhookToken };

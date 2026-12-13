@@ -479,3 +479,56 @@ test("áudio com a voz clonada vai antes do texto, e falha no áudio não bloque
     delete require.cache[require.resolve("../lib/voice.js")];
   }
 });
+
+test("áudio do hotel é transcrito e respondido", async () => {
+  const sent = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) return res.end(JSON.stringify([{ exists: true, jid: "551591234567@s.whatsapp.net" }]));
+    if (req.url.startsWith("/chat/getBase64FromMediaMessage/")) return res.end(JSON.stringify({ base64: Buffer.from("OGG").toString("base64"), mimetype: "audio/ogg; codecs=opus" }));
+    if (req.url.startsWith("/message/sendText/")) { sent.push(JSON.parse(raw)); return res.end(JSON.stringify({ key: { id: "O" + sent.length } })); }
+    res.statusCode = 404; res.end("{}");
+  });
+  const elServer = http.createServer(async (req, res) => {
+    for await (const _ of req) {}
+    assert.equal(req.url, "/v1/speech-to-text");
+    res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ text: "Oi, quanto tempo vocês ficariam?" }));
+  });
+  let lastUser = "";
+  const aiServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    const b = JSON.parse(raw); lastUser = b.messages[b.messages.length - 1].content;
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ enviar: true, resposta: "A gente combina isso com vocês!", status: "conversando", resumo: "Perguntou duração", proximo_passo: "-" }) }], usage: { input_tokens: 1, output_tokens: 1 } }));
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([evoServer, elServer, aiServer, kvServer].map(s => new Promise(r => s.listen(0, r))));
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "k",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_REPLY_HOURS: "0-24",
+      ANTHROPIC_API_KEY: "sk", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port,
+      ELEVENLABS_API_KEY: "el", ELEVENLABS_BASE_URL: "http://127.0.0.1:" + elServer.address().port
+    }, async () => {
+      for (const m of ["../lib/voice.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
+      const auth = require("../lib/auth.js");
+      const evo = require("../lib/evolution.js");
+      const wa = require("../api/whatsapp.js");
+      const hook = require("../api/webhook.js");
+      const cookie = "hp_session=" + auth.createSession();
+      let res = mockRes();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "test-send", number: "15991234567" } }), res);
+      assert.equal(res.statusCode, 200);
+      res = mockRes();
+      await hook(mockReq({ method: "POST", query: { token: evo.webhookToken() }, body: { event: "messages.upsert", data: { key: { id: "AUD1", remoteJid: "551591234567@s.whatsapp.net", fromMe: false }, message: { audioMessage: { seconds: 4 } } } } }), res);
+      assert.match(res.body.results[0], /respondida: conversando/);
+      assert.match(lastUser, /\(áudio\) Oi, quanto tempo vocês ficariam\?/);
+      assert.equal(sent[sent.length - 1].text, "A gente combina isso com vocês!");
+    });
+  } finally {
+    evoServer.close(); elServer.close(); aiServer.close(); kvServer.close();
+    for (const m of ["../lib/voice.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
+  }
+});

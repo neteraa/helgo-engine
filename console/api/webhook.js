@@ -4,6 +4,7 @@
 const store = require("../lib/store.js");
 const evo = require("../lib/evolution.js");
 const agent = require("../lib/agent.js");
+const voice = require("../lib/voice.js");
 const shared = require("../shared.js");
 const { readJsonBody } = require("../lib/http.js");
 const crypto = require("crypto");
@@ -70,7 +71,17 @@ async function handle(msg) {
       return "humano assumiu";
     }
 
-    conv.messages.push({ from: "hotel", text: msg.text || "(" + msg.kind + ")", at: now });
+    // Áudio do hotel: transcreve para a IA entender e responder.
+    if (!msg.text && msg.kind === "áudio" && voice.configured()) {
+      try {
+        const media = await evo.mediaBase64(msg.id);
+        const said = await voice.transcribe(media.base64, media.mimetype);
+        if (said) { msg.text = said; msg.transcribed = true; }
+      } catch (e) {
+        msg.transcribeError = e.message;
+      }
+    }
+    conv.messages.push({ from: "hotel", text: msg.text ? (msg.transcribed ? "(áudio) " + msg.text : msg.text) : "(" + msg.kind + ")", at: now });
     if (conv.status === "aguardando") conv.status = "conversando";
 
     const [auto, st] = await Promise.all([store.wa.autoEnabled(), store.wa.state(new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }))]);
@@ -80,7 +91,7 @@ async function handle(msg) {
     else if (!conv.auto) why = "conversa com uma pessoa";
     else if (!process.env.ANTHROPIC_API_KEY) why = "sem chave da IA";
     else if (!replyHoursOk()) why = "fora do horário de resposta";
-    else if (!msg.text) { why = "mensagem em " + msg.kind; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Hotel mandou " + msg.kind + ". Ouça/veja e responda pelo celular."; }
+    else if (!msg.text) { why = "mensagem em " + msg.kind; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Hotel mandou " + msg.kind + (msg.transcribeError ? " (não deu para transcrever: " + msg.transcribeError + ")" : "") + ". Ouça/veja e responda pelo celular."; }
     else if (conv.replies >= agent.MAX_AUTO_REPLIES) { why = "limite de respostas automáticas"; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Conversa longa: assuma pelo celular."; }
 
     if (why) {

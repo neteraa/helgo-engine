@@ -40,4 +40,16 @@ async function speak(text) {
   return Buffer.from(await r.arrayBuffer()).toString("base64");
 }
 
-module.exports = { configured, voiceId, scriptFor, speak };
+// Transcreve um áudio recebido (ElevenLabs Speech to Text).
+async function transcribe(base64, mimetype) {
+  const form = new FormData();
+  form.append("model_id", process.env.ELEVENLABS_STT_MODEL || "scribe_v1");
+  form.append("language_code", "por");
+  form.append("file", new Blob([Buffer.from(base64, "base64")], { type: mimetype || "audio/ogg" }), "audio.ogg");
+  const r = await fetch(API + "/speech-to-text", { method: "POST", headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY }, body: form, signal: AbortSignal.timeout(40000) });
+  if (!r.ok) throw new Error("ElevenLabs não transcreveu o áudio (" + r.status + ").");
+  const data = await r.json();
+  return String(data.text || "").trim();
+}
+
+module.exports = { configured, voiceId, scriptFor, speak, transcribe };
