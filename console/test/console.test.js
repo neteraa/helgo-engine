@@ -208,3 +208,22 @@ test("com chave da IA, chama a API com saída em JSON e devolve as duas mensagen
     server.close();
   }
 });
+
+test("tipo de hospedagem", () => {
+  assert.equal(S.lodgingType("Hotel Fazenda Vale Verde"), "hotel fazenda");
+  assert.equal(S.lodgingType("Fazenda Hotel São João"), "hotel fazenda");
+  assert.equal(S.lodgingType("Resort & Spa Mar Azul"), "resort");
+  assert.equal(S.lodgingType("Pousada do Sol"), "pousada");
+  assert.equal(S.lodgingType("Hotel Central"), "hotel");
+  assert.equal(S.lodgingArticle("resort"), "o resort");
+});
+
+test("mensagem sem IA cita o tipo certo", () => {
+  const M = require("../lib/messages.js");
+  const out = M.templateMessages({ title: "Resort Vale Encantado", category: "Resort", city: "Gramado" }, {});
+  assert.match(out.instagram, /o resort de vocês/);
+  assert.match(out.whatsapp, /permuta para o Resort Vale Encantado:/);
+  assert.match(M.templateMessages({ title: "Pousada do Sol", category: "Pousada" }, {}).whatsapp, /para a Pousada do Sol:/);
+  const fz = M.templateMessages({ title: "Hotel Fazenda Boa Vista", category: "Hotel fazenda" }, {});
+  assert.match(fz.instagram, /o hotel fazenda de vocês/);
+});

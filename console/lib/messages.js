@@ -6,7 +6,7 @@ const shared = require("../shared.js");
 
 const DEFAULT_MODEL = "claude-opus-5-5";
 
-const SYSTEM_PROMPT = `Você escreve a primeira mensagem de uma proposta de parceria por permuta com hotéis e pousadas no Brasil.
+const SYSTEM_PROMPT = `Você escreve a primeira mensagem de uma proposta de parceria por permuta com hotéis, pousadas, hotéis fazenda e resorts no Brasil.
 A proposta: hospedagem em troca de um pacote de divulgação e produção de conteúdo. Não é venda de serviço de marketing.
 
 Escreva duas mensagens diferentes para o mesmo estabelecimento:
@@ -92,19 +92,19 @@ function buildUserContent(lead, terms, site) {
 function templateMessages(lead, terms) {
   const f = leadFacts(lead);
   const nome = f.nome || "vocês";
-  const tipo = /pousada/i.test(f.categoria + " " + f.nome) ? "pousada" : "hotel";
+  const tipo = shared.lodgingType(f.categoria + " " + f.nome);
   const cidade = f.cidade ? " em " + f.cidade : "";
   const quem = terms.apresentacao ? terms.apresentacao.replace(/\s+/g, " ").trim() : "";
   const assinatura = terms.assinatura ? "\n" + terms.assinatura : "";
   const pacote = terms.pacote ? terms.pacote.replace(/\.$/, "") : "divulgação e produção de conteúdo";
   const whatsapp =
     "Olá, tudo bem? " + (quem ? quem + " " : "") +
-    "Estou procurando parceiros de hospedagem" + cidade + " e gostaria de propor uma permuta para vocês, da " + nome +
+    "Estou procurando parceiros de hospedagem" + cidade + " e gostaria de propor uma permuta para " + (tipo === "pousada" ? "a " : "o ") + nome +
     ": hospedagem em troca de " + pacote.charAt(0).toLowerCase() + pacote.slice(1) +
     ". Podemos conversar sobre essa possibilidade?" + assinatura;
   const instagram =
     "Oi, equipe " + nome + "! " + (quem ? quem + " " : "") +
-    "Tenho uma proposta de parceria por permuta para " + (tipo === "pousada" ? "a pousada" : "o hotel") + " de vocês: hospedagem em troca de conteúdo e divulgação. Posso explicar melhor por aqui?";
+    "Tenho uma proposta de parceria por permuta para " + shared.lodgingArticle(tipo) + " de vocês: hospedagem em troca de conteúdo e divulgação. Posso explicar melhor por aqui?";
   return { whatsapp, instagram, dados_usados: ["nome", f.cidade ? "cidade" : null].filter(Boolean), alertas: ["Mensagem simples, sem IA: configure ANTHROPIC_API_KEY para mensagens personalizadas."] };
 }
 

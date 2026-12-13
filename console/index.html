@@ -27,7 +27,7 @@ details summary{cursor:pointer;font-weight:800}
 </style></head><body>
 <div id="login"><form class="panel" id="loginForm"><h2>Helgo Prospector</h2><div class="muted">Digite a senha do painel.</div><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required><button class="btn" id="loginBtn">ENTRAR</button><div class="error" id="loginError"></div></form></div>
 <header><div><div class="brand">HELGO / PROSPECTOR</div><div class="sub">Parcerias de hospedagem por permuta</div></div><div class="hright"><div class="status" id="health">CONECTANDO…</div><button class="link" id="logout" type="button">Sair</button></div></header>
-<main><section class="hero"><h1>Hospedagem por permuta, uma mensagem por hotel.</h1><p>Encontre hotéis e pousadas, defina as condições da parceria e prepare uma mensagem própria para o WhatsApp e outra para o Instagram de cada um. Nada é enviado sem você.</p></section>
+<main><section class="hero"><h1>Hospedagem por permuta, uma mensagem por hotel.</h1><p>Encontre hotéis, pousadas, hotéis fazenda e resorts, defina as condições da parceria e prepare uma mensagem própria para o WhatsApp e outra para o Instagram de cada um. Nada é enviado sem você.</p></section>
 <div id="storageNotice"></div>
 <section class="panel" id="termsPanel"><details id="termsDetails" open><summary>1. Condições da permuta <span class="pill" id="termsStatus">não confirmadas</span></summary>
 <div class="muted" style="margin-top:8px">A IA só usa o que estiver aqui. Campo vazio nunca vira promessa na mensagem.</div>
@@ -35,12 +35,12 @@ details summary{cursor:pointer;font-weight:800}
 <div class="warn" id="termsMissing"></div>
 <label class="check"><input type="checkbox" id="termsConfirmed"> Revisei o propósito e as condições. As mensagens podem usar estas informações.</label>
 <button class="btn" id="termsSave">SALVAR CONDIÇÕES</button><div id="termsMsg"></div></form></details></section>
-<div class="grid"><section class="panel"><h2>2. Buscar hotéis e pousadas</h2><form id="form">
-<label for="keyword">Segmento (separe por vírgula)</label><input id="keyword" value="hotel, pousada" required>
-<label for="city">Cidade</label><input id="city" value="Itapeva, SP, Brasil" required>
-<div class="two"><div><label for="radius">Raio da busca</label><select id="radius"><option value="5">5 km</option><option value="10">10 km</option><option value="25" selected>25 km</option><option value="50">50 km</option></select></div><div><label for="duration">Tempo máximo</label><select id="duration"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">60 minutos</option></select></div></div>
+<div class="grid"><section class="panel"><h2>2. Buscar hospedagens</h2><form id="form">
+<label for="keyword">Segmento (separe por vírgula)</label><input id="keyword" value="hotel, pousada, hotel fazenda, resort" required>
+<label for="city">Cidade ou região</label><input id="city" value="Itapeva, SP, Brasil" placeholder="Ex.: Serra da Mantiqueira, MG ou Gramado, RS" required>
+<div class="two"><div><label for="radius">Raio da busca</label><select id="radius"><option value="5">5 km</option><option value="10">10 km</option><option value="25" selected>25 km</option><option value="50">50 km</option><option value="75">75 km</option><option value="100">100 km</option></select></div><div><label for="duration">Tempo máximo</label><select id="duration"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">60 minutos</option></select></div></div>
 <button class="btn" id="start">INICIAR BUSCA</button><div class="muted">A busca roda no servidor e o progresso fica salvo para consulta e retomada.</div><div class="error" id="error"></div></form></section>
-<section class="panel"><h2>3. Hotéis e pousadas encontrados</h2><div class="metrics"><div class="metric"><b id="total">0</b><span>LUGARES</span></div><div class="metric"><b id="phones">0</b><span>COM TELEFONE</span></div><div class="metric"><b id="contacted">0</b><span>CONTATOS INICIADOS</span></div></div><div id="jobs" class="empty">Carregando buscas…</div><div class="foot">Contatos e perfis aparecem quando encontrados em fontes públicas. Confira os dados e a mensagem antes de falar com o hotel. Respeite quem pedir para não ser contatado.</div></section></div></main>
+<section class="panel"><h2>3. Hospedagens encontradas</h2><div class="metrics"><div class="metric"><b id="total">0</b><span>LUGARES</span></div><div class="metric"><b id="phones">0</b><span>COM TELEFONE</span></div><div class="metric"><b id="contacted">0</b><span>CONTATOS INICIADOS</span></div></div><div id="jobs" class="empty">Carregando buscas…</div><div class="foot">Contatos e perfis aparecem quando encontrados em fontes públicas. Confira os dados e a mensagem antes de falar com o hotel. Respeite quem pedir para não ser contatado.</div></section></div></main>
 <script src="/shared.js"></script>
 <script src="/app.js"></script>
 </body></html>

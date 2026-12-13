@@ -156,9 +156,22 @@
     return TERMS_FIELDS.filter(f => ["apresentacao", "assinatura", "fotos", "videos", "reels", "canais", "prazo", "diarias", "pessoas", "audiencia"].includes(f.id) && !String(t[f.id] || "").trim()).map(f => f.label);
   }
 
+  // Tipo de hospedagem pelo nome/categoria, para o texto sem IA.
+  function lodgingType(text) {
+    const t = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (/hotel[\s-]*fazenda|fazenda[\s-]*hotel/.test(t)) return "hotel fazenda";
+    if (/resort/.test(t)) return "resort";
+    if (/pousada/.test(t)) return "pousada";
+    return "hotel";
+  }
+
+  function lodgingArticle(tipo) {
+    return { "pousada": "a pousada", "resort": "o resort", "hotel fazenda": "o hotel fazenda" }[tipo] || "o hotel";
+  }
+
   return {
     CONTACT_STATES, STATE_IDS, CONTACTED_STATES, TERMS_FIELDS, DEFAULT_TERMS,
     digits, safeUrl, brazilPhone, whatsappTarget, whatsappUrl, instagramProfile,
-    leadKey, leadName, cleanTerms, missingTerms
+    leadKey, leadName, cleanTerms, missingTerms, lodgingType, lodgingArticle
   };
 });
