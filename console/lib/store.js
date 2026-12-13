@@ -75,4 +75,45 @@ async function tooManyLoginAttempts(ip) {
   }
 }
 
-module.exports = { isConfigured, getTerms, setTerms, getContacts, getContact, setContact, tooManyLoginAttempts };
+// ---------- WhatsApp automático (Evolution API) ----------
+// Chaves: wa:paused, wa:day:<AAAA-MM-DD>, wa:next (próximo envio permitido, ms),
+// wa:sent (números que já receberam), wa:lock (trava contra clique duplo), wa:log.
+const wa = {
+  async state(day) {
+    const [paused, count, next] = await Promise.all([
+      command(["GET", PREFIX + "wa:paused"]),
+      command(["GET", PREFIX + "wa:day:" + day]),
+      command(["GET", PREFIX + "wa:next"])
+    ]);
+    return { paused: paused === "1", count: Number(count || 0), nextAt: Number(next || 0) };
+  },
+  async setPaused(on) {
+    if (on) await command(["SET", PREFIX + "wa:paused", "1"]);
+    else await command(["DEL", PREFIX + "wa:paused"]);
+  },
+  async lock(seconds) {
+    return (await command(["SET", PREFIX + "wa:lock", "1", "NX", "EX", String(seconds)])) === "OK";
+  },
+  async unlock() {
+    await command(["DEL", PREFIX + "wa:lock"]);
+  },
+  async alreadySent(number) {
+    return Number(await command(["SISMEMBER", PREFIX + "wa:sent", number])) === 1;
+  },
+  async recordSent(day, number, nextAt) {
+    const key = PREFIX + "wa:day:" + day;
+    await command(["INCR", key]);
+    await command(["EXPIRE", key, "172800"]);
+    await command(["SADD", PREFIX + "wa:sent", number]);
+    await command(["SET", PREFIX + "wa:next", String(nextAt)]);
+  },
+  async log(entry) {
+    await command(["LPUSH", PREFIX + "wa:log", JSON.stringify(entry)]);
+    await command(["LTRIM", PREFIX + "wa:log", "0", "199"]);
+  },
+  async recent(n) {
+    return ((await command(["LRANGE", PREFIX + "wa:log", "0", String(n - 1)])) || []).map(x => parse(x, null)).filter(Boolean);
+  }
+};
+
+module.exports = { isConfigured, getTerms, setTerms, getContacts, getContact, setContact, tooManyLoginAttempts, wa };

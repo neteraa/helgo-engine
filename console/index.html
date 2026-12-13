@@ -35,6 +35,11 @@ details summary{cursor:pointer;font-weight:800}
 <div class="warn" id="termsMissing"></div>
 <label class="check"><input type="checkbox" id="termsConfirmed"> Revisei o propósito e as condições. As mensagens podem usar estas informações.</label>
 <button class="btn" id="termsSave">SALVAR CONDIÇÕES</button><div id="termsMsg"></div></form></details></section>
+<section class="panel" id="waPanel"><details id="waDetails"><summary>WhatsApp automático (Evolution API) <span class="pill" id="waStatus">verificando…</span></summary>
+<div class="muted" style="margin-top:8px">Envia a mensagem revisada direto pelo chip conectado, um lugar por clique. Freios: limite por dia, intervalo aleatório entre envios, horário comercial, sem repetir número e sem falar com quem pediu para não ser contatado.</div>
+<div id="waInfo" class="muted" style="margin-top:8px"></div>
+<div class="actions"><button type="button" id="waConnect">Conectar chip</button><button type="button" id="waPause">Pausar envios</button><button type="button" id="waRefresh">Atualizar</button></div>
+<div id="waQr" style="margin-top:10px"></div><div id="waLog" class="muted" style="margin-top:10px"></div><div class="error" id="waError"></div></details></section>
 <div class="grid"><section class="panel"><h2>2. Buscar hospedagens</h2><form id="form">
 <label for="keyword">Segmento (separe por vírgula)</label><input id="keyword" value="hotel, pousada, hotel fazenda, resort" required>
 <label for="city">Cidade ou região</label><input id="city" value="Itapeva, SP, Brasil" placeholder="Ex.: Serra da Mantiqueira, MG ou Gramado, RS" required>

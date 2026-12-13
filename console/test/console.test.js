@@ -231,3 +231,104 @@ test("mensagem sem IA cita o tipo certo", () => {
   const fz = M.templateMessages({ title: "Hotel Fazenda Boa Vista", category: "Hotel fazenda" }, {});
   assert.match(fz.instagram, /o hotel fazenda de vocês/);
 });
+
+// ---------- WhatsApp automático ----------
+function fakeUpstash() {
+  const kv = new Map(), sets = new Map(), hashes = new Map(), lists = new Map();
+  return http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    const [cmd, k, ...a] = JSON.parse(raw);
+    let result = null;
+    switch (cmd) {
+      case "GET": result = kv.has(k) ? kv.get(k) : null; break;
+      case "SET": if (a.includes("NX") && kv.has(k)) result = null; else { kv.set(k, a[0]); result = "OK"; } break;
+      case "DEL": kv.delete(k); result = 1; break;
+      case "INCR": kv.set(k, String(Number(kv.get(k) || 0) + 1)); result = Number(kv.get(k)); break;
+      case "EXPIRE": result = 1; break;
+      case "SADD": (sets.get(k) || sets.set(k, new Set()).get(k)).add(a[0]); result = 1; break;
+      case "SISMEMBER": result = sets.has(k) && sets.get(k).has(a[0]) ? 1 : 0; break;
+      case "HGET": result = (hashes.get(k) || new Map()).get(a[0]) ?? null; break;
+      case "HSET": (hashes.get(k) || hashes.set(k, new Map()).get(k)).set(a[0], a[1]); result = 1; break;
+      case "HGETALL": result = [...(hashes.get(k) || new Map())].flat(); break;
+      case "LPUSH": (lists.get(k) || lists.set(k, []).get(k)).unshift(a[0]); result = 1; break;
+      case "LTRIM": result = "OK"; break;
+      case "LRANGE": result = (lists.get(k) || []).slice(Number(a[0]), Number(a[1]) + 1); break;
+    }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ result }));
+  });
+}
+
+test("regras de envio: pausa, horário, limite, intervalo, não contatar, repetido", () => {
+  const sender = require("../lib/sender.js");
+  const cfg = { dailyLimit: 15, minGap: 90, startHour: 8, endHour: 19 };
+  const base = { cfg, nowMs: 1000000, hour: 10, contact: null, numberAlreadySent: false, blockedNumbers: new Set(), number: "5515991234567" };
+  const st = { paused: false, count: 0, nextAt: 0 };
+  assert.equal(sender.blockReason({ ...base, st }), null);
+  assert.match(sender.blockReason({ ...base, st: { ...st, paused: true } }), /pausados/);
+  assert.match(sender.blockReason({ ...base, st, hour: 22 }), /horário/);
+  assert.match(sender.blockReason({ ...base, st: { ...st, count: 15 } }), /Limite/);
+  assert.match(sender.blockReason({ ...base, st: { ...st, nextAt: 1030000 } }), /Aguarde 30 segundos/);
+  assert.match(sender.blockReason({ ...base, st, contact: { state: "nao_contatar" } }), /não ser contatado/);
+  assert.match(sender.blockReason({ ...base, st, contact: { state: "contato_iniciado" } }), /já foi contatado/);
+  assert.match(sender.blockReason({ ...base, st, blockedNumbers: new Set(["5515991234567"]) }), /não ser contatado/);
+  assert.match(sender.blockReason({ ...base, st, numberAlreadySent: true }), /já recebeu/);
+  const next = sender.nextAllowed(0, 90, () => 0.5);
+  assert.equal(next, 135000);
+});
+
+test("envio automático: envia uma vez, registra e bloqueia repetição", async () => {
+  const sent = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    assert.equal(req.headers.apikey, "chave-evo-teste");
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) return res.end(JSON.stringify([{ exists: true, jid: "551591234567@s.whatsapp.net" }]));
+    if (req.url.startsWith("/message/sendText/")) { sent.push(JSON.parse(raw)); return res.end(JSON.stringify({ key: { id: "MSG1" } })); }
+    res.statusCode = 404; res.end("{}");
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([new Promise(r => evoServer.listen(0, r)), new Promise(r => kvServer.listen(0, r))]);
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "chave-evo-teste",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24"
+    }, async () => {
+      const auth = require("../lib/auth.js");
+      const handler = require("../api/whatsapp.js");
+      const cookie = "hp_session=" + auth.createSession();
+      const lead = { name: "Pousada do Sol", phone: "(15) 99123-4567", mapsUrl: "https://maps.google.com/?cid=9" };
+      const text = "Olá, tudo bem? Gostaria de propor uma permuta para a Pousada do Sol.";
+      let res = mockRes();
+      await handler(mockReq({ cookie }), res);
+      assert.equal(res.body.state, "open");
+      assert.equal(res.body.count, 0);
+      res = mockRes();
+      await handler(mockReq({ method: "POST", cookie, body: { action: "send", key: "k1", text, lead } }), res);
+      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+      assert.equal(res.body.contact.state, "contato_iniciado");
+      assert.equal(res.body.contact.sentVia, "evolution");
+      assert.deepEqual(sent, [{ number: "551591234567", text }]);
+      // mesmo lugar de novo: bloqueado (intervalo e já contatado)
+      res = mockRes();
+      await handler(mockReq({ method: "POST", cookie, body: { action: "send", key: "k1", text, lead } }), res);
+      assert.equal(res.statusCode, 409);
+      assert.equal(sent.length, 1);
+      // pausa bloqueia
+      res = mockRes();
+      await handler(mockReq({ method: "POST", cookie, body: { action: "pause" } }), res);
+      res = mockRes();
+      await handler(mockReq({ method: "POST", cookie, body: { action: "send", key: "k2", text, lead: { ...lead, mapsUrl: "x2", phone: "15 98888-7777" } } }), res);
+      assert.equal(res.statusCode, 409);
+      assert.match(res.body.error, /pausados/);
+      // sem login não envia
+      res = mockRes();
+      await handler(mockReq({ method: "POST", body: { action: "send", key: "k3", text, lead } }), res);
+      assert.equal(res.statusCode, 401);
+      assert.equal(sent.length, 1);
+    });
+  } finally {
+    evoServer.close(); kvServer.close();
+  }
+});

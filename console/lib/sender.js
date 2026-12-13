@@ -1,0 +1,46 @@
+// Regras do envio automático pelo WhatsApp. Cada envio é um clique da pessoa
+// num lead revisado; aqui ficam os freios: pausa geral, limite por dia,
+// intervalo aleatório entre envios, horário comercial, sem repetir número,
+// respeito a "não contatar" e registro de tudo.
+const shared = require("../shared.js");
+
+const TZ = "America/Sao_Paulo";
+
+function settings() {
+  const n = (v, d, min, max) => { const x = Number(v); return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : d; };
+  const [h0, h1] = String(process.env.WA_HOURS || "8-19").split("-").map(Number);
+  return {
+    dailyLimit: n(process.env.WA_DAILY_LIMIT, 15, 1, 200),
+    minGap: n(process.env.WA_MIN_GAP_SECONDS, 90, 20, 3600),
+    startHour: Number.isInteger(h0) ? h0 : 8,
+    endHour: Number.isInteger(h1) ? h1 : 19
+  };
+}
+
+function today(now = new Date()) {
+  return now.toLocaleDateString("sv-SE", { timeZone: TZ });
+}
+
+function hourNow(now = new Date()) {
+  return Number(now.toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
+}
+
+// Próximo envio liberado: intervalo mínimo + até 100% a mais, aleatório.
+function nextAllowed(nowMs, minGap, rand = Math.random) {
+  return nowMs + Math.round(minGap * (1 + rand()) * 1000);
+}
+
+// Decide se pode enviar antes de falar com a Evolution. Devolve null ou o motivo.
+function blockReason({ st, cfg, nowMs, hour, contact, numberAlreadySent, blockedNumbers, number }) {
+  if (st.paused) return "Envios pausados. Retome no painel para continuar.";
+  if (hour < cfg.startHour || hour >= cfg.endHour) return "Fora do horário de envio (" + cfg.startHour + "h às " + cfg.endHour + "h, horário de Brasília).";
+  if (st.count >= cfg.dailyLimit) return "Limite de hoje atingido (" + cfg.dailyLimit + " mensagens). Amanhã libera de novo.";
+  if (st.nextAt > nowMs) return "Aguarde " + Math.ceil((st.nextAt - nowMs) / 1000) + " segundos antes do próximo envio.";
+  if (contact && contact.state === "nao_contatar") return "Este lugar pediu para não ser contatado.";
+  if (contact && shared.CONTACTED_STATES.includes(contact.state)) return "Este lugar já foi contatado.";
+  if (blockedNumbers.has(number)) return "Este número pertence a um lugar que pediu para não ser contatado.";
+  if (numberAlreadySent) return "Este número já recebeu mensagem antes.";
+  return null;
+}
+
+module.exports = { settings, today, hourNow, nextAllowed, blockReason };

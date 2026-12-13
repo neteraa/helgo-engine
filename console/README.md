@@ -21,6 +21,13 @@ Recomendadas:
 - `ANTHROPIC_API_KEY`: liga as mensagens escritas por IA. Sem ela, o painel usa um modelo simples.
 - Integração Upstash Redis da Vercel (`KV_REST_API_URL` e `KV_REST_API_TOKEN`, ou `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN`): guarda condições e contatos no servidor e limita tentativas de senha. Sem ela, os registros ficam só no navegador.
 
+WhatsApp automático (Fase 2, Evolution API):
+- `EVOLUTION_URL`: endereço do servidor Evolution (v2.3.x).
+- `EVOLUTION_API_KEY`: chave global do servidor (`AUTHENTICATION_API_KEY`). Segredo.
+- `EVOLUTION_INSTANCE` (padrão `helgo-prospector`) e `WA_SENDER_NUMBER` (número do chip, para o código de pareamento).
+- Freios: `WA_DAILY_LIMIT` (padrão 15), `WA_MIN_GAP_SECONDS` (padrão 90; o intervalo real é aleatório até o dobro), `WA_HOURS` (padrão `8-19`, horário de Brasília).
+- Precisa do Upstash ligado. Cada envio é um clique num lugar revisado; nada sai em massa.
+
 Opcionais: `AI_MODEL` (padrão `claude-opus-5-5`) e `AI_EFFORT` (padrão `medium`).
 
 Nunca grave senhas, tokens ou chaves no Git. A Vercel instala as dependências de `console/package.json`.
@@ -34,4 +41,4 @@ Nunca grave senhas, tokens ou chaves no Git. A Vercel instala as dependências d
 6. Instagram: copia a mensagem e abre o perfil; cole na DM e envie.
 7. Depois de enviar, marque "Contato iniciado". Abrir o canal não marca nada sozinho.
 
-Não há envio automático. Disparo em massa de DM no Instagram pode bloquear a conta e vai contra as regras da plataforma. O envio automático por WhatsApp (Evolution API) fica para a Fase 2.
+Não há envio automático. Disparo em massa de DM no Instagram pode bloquear a conta e vai contra as regras da plataforma. O envio automático por WhatsApp é feito um lugar por vez, pelo botão "Enviar pelo chip", com os freios acima. Instagram continua manual.

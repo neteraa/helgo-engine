@@ -10,6 +10,7 @@
     contacts: {},           // chave do lead -> registro
     leads: new Map(),       // chave do lead -> lead
     openJobs: new Set(),
+    wa: { ready: false },   // envio automático disponível (chip conectado)
     polling: new Set()
   };
 
@@ -243,6 +244,7 @@
     let h = '<div class="msgs">';
     h += '<div class="msg"><h4>WHATSAPP</h4><textarea data-edit="whatsapp" data-key="' + esc(key) + '">' + esc(rec.whatsapp || "") + "</textarea>";
     h += '<div class="msg-actions">' + (wa ? '<button class="wa primary" data-open-wa="' + esc(key) + '">' + (wa.landline ? "Tentar WhatsApp no fixo" : "Abrir WhatsApp com a mensagem") + "</button>" : '<span class="muted">Sem telefone encontrado. Copie e envie por outro meio.</span>') +
+      (wa && app.wa.ready ? '<button class="wa" data-send-wa="' + esc(key) + '">Enviar pelo chip</button>' : "") +
       '<button data-copy="whatsapp" data-key="' + esc(key) + '">Copiar</button></div></div>';
     h += '<div class="msg"><h4>INSTAGRAM (DIRECT)</h4><textarea data-edit="instagramMessage" data-key="' + esc(key) + '">' + esc(rec.instagramMessage || "") + "</textarea>";
     h += '<div class="msg-actions">' + (ig ? '<button class="ig primary" data-open-ig="' + esc(key) + '">Copiar e abrir o perfil</button>' : '<span class="muted">Perfil não encontrado.</span>') +
@@ -344,6 +346,29 @@
       if (!wa || !text) return;
       window.open(S.whatsappUrl(wa.number, text), "_blank", "noopener");
       askMarkStarted(d.openWa);
+      return;
+    }
+    if (d.sendWa) {
+      const lead = app.leads.get(d.sendWa);
+      const text = currentText(d.sendWa, "whatsapp");
+      if (!lead || !text) return;
+      if (!confirm("Enviar agora esta mensagem pelo chip para " + S.leadName(lead) + "?")) return;
+      t.disabled = true;
+      t.textContent = "Enviando…";
+      try {
+        const out = await postJson("/api/whatsapp", { action: "send", key: d.sendWa, text, lead });
+        app.contacts[d.sendWa] = out.contact;
+        updateContactedMetric();
+        const sel = document.querySelector('select[data-state="' + CSS.escape(d.sendWa) + '"]');
+        if (sel) sel.value = "contato_iniciado";
+        t.textContent = "Enviado (" + out.count + "/" + out.dailyLimit + " hoje)";
+        waRefresh();
+      } catch (e) {
+        if (e instanceof LoginRequired) return;
+        t.disabled = false;
+        t.textContent = "Enviar pelo chip";
+        alert(e.message);
+      }
       return;
     }
     if (d.openIg) {
@@ -496,6 +521,62 @@
     }
   });
 
+  // ---------- WhatsApp automático ----------
+  const WA_STATE = { open: "CONECTADO", close: "DESCONECTADO", connecting: "AGUARDANDO LEITURA", missing: "NÃO CONECTADO" };
+  async function waRefresh() {
+    try {
+      const w = await api("/api/whatsapp");
+      if (!w.configured) {
+        $("waStatus").textContent = "não configurado";
+        $("waInfo").textContent = w.reason;
+        $("waConnect").disabled = $("waPause").disabled = true;
+        app.wa.ready = false;
+        return;
+      }
+      const was = app.wa.ready;
+      app.wa = { ready: w.state === "open" && !w.paused, ...w };
+      $("waStatus").textContent = (WA_STATE[w.state] || w.state) + (w.paused ? " · PAUSADO" : "");
+      $("waInfo").textContent = "Hoje: " + w.count + " de " + w.dailyLimit + " envios · intervalo mínimo " + w.minGap + " s (aleatório até o dobro) · horário " + w.startHour + "h às " + w.endHour + "h.";
+      $("waPause").textContent = w.paused ? "Retomar envios" : "Pausar envios";
+      $("waConnect").disabled = $("waPause").disabled = false;
+      $("waConnect").textContent = w.state === "open" ? "Chip conectado" : "Conectar chip";
+      if (w.state === "open") $("waQr").innerHTML = "";
+      $("waLog").innerHTML = (w.recent || []).length ? "Últimos envios:<br>" + w.recent.map(r =>
+        esc(new Date(r.at).toLocaleString("pt-BR")) + " · " + esc(r.name) + " · " + esc({ enviado: "enviado", falhou: "falhou", sem_whatsapp: "sem WhatsApp" }[r.result] || r.result)).join("<br>") : "";
+      if (was !== app.wa.ready) renderAllOpenLeads();
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) { $("waStatus").textContent = "erro"; $("waError").textContent = e.message; }
+    }
+  }
+  $("waRefresh").addEventListener("click", waRefresh);
+  $("waPause").addEventListener("click", async () => {
+    try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
+    catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
+  });
+  $("waConnect").addEventListener("click", async () => {
+    if (app.wa.state === "open") return;
+    $("waError").textContent = "";
+    $("waConnect").disabled = true;
+    try {
+      const c = await postJson("/api/whatsapp", { action: "connect" });
+      let h = '<div class="muted">No celular do chip: WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho.</div>';
+      if (c.qr) h += '<img alt="QR code do WhatsApp" src="' + esc(c.qr) + '" style="width:260px;height:260px;background:#fff;border-radius:8px;margin-top:8px">';
+      if (c.pairingCode) h += '<div style="margin-top:8px">Ou toque em "Conectar com número de telefone" e digite: <b style="font-size:20px;letter-spacing:.12em">' + esc(c.pairingCode) + "</b></div>";
+      if (!c.qr && !c.pairingCode) h += '<div class="warn">A Evolution não devolveu QR code. Tente de novo em alguns segundos.</div>';
+      $("waQr").innerHTML = h;
+      // confere a conexão a cada 5 s por até 2 minutos
+      for (let i = 0; i < 24; i++) {
+        await new Promise(r => setTimeout(r, 5000));
+        await waRefresh();
+        if (app.wa.state === "open") break;
+      }
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) $("waError").textContent = e.message;
+    } finally {
+      $("waConnect").disabled = false;
+    }
+  });
+
   // ---------- início ----------
   let timer = null;
   async function boot() {
@@ -506,7 +587,7 @@
       await loadState();
       renderTermsForm();
       updateContactedMetric();
-      await Promise.all([health(), refresh()]);
+      await Promise.all([health(), refresh(), waRefresh()]);
       if (!timer) timer = setInterval(() => { health(); refresh(); }, 15000);
     } catch (e) {
       if (!(e instanceof LoginRequired)) $("jobs").textContent = e.message;
