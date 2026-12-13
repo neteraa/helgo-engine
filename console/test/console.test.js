@@ -535,3 +535,35 @@ test("áudio do hotel é transcrito e respondido", async () => {
     for (const m of ["../lib/voice.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
   }
 });
+
+test("busca acima de 50 km vira 7 buscas de 50 km", async () => {
+  const jobs = [];
+  const server = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.method === "POST" && req.url === "/api/v1/jobs") { const b = JSON.parse(raw); jobs.push(b); if (b.radius_m > 50000) { res.statusCode = 400; return res.end(JSON.stringify({ error: "radius_m must be between 100 and 50000" })); } return res.end(JSON.stringify({ id: "j" + jobs.length })); }
+    res.end("{}");
+  });
+  await new Promise(r => server.listen(0, r));
+  const realFetch = global.fetch;
+  global.fetch = (url, opts) => String(url).includes("nominatim") ? Promise.resolve(new Response(JSON.stringify([{ lat: "-23.98", lon: "-48.87" }]), { headers: { "content-type": "application/json" } })) : realFetch(url, opts);
+  try {
+    await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", MAPREACH_URL: "http://127.0.0.1:" + server.address().port, MAPREACH_TOKEN: "token-do-motor-1234567890" }, async () => {
+      const auth = require("../lib/auth.js");
+      const handler = require("../api/mapreach.js");
+      const res = mockRes();
+      await handler(mockReq({ method: "POST", cookie: "hp_session=" + auth.createSession(), body: { action: "start", keyword: "hotel, resort", city: "Itapeva", radius_km: 100, max_minutes: 10 } }), res);
+      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+      assert.equal(res.body.parts, 7);
+      assert.ok(jobs.every(j => j.radius_m === 50000));
+      assert.match(jobs[3].name, /parte 4\/7/);
+      jobs.length = 0;
+      const res2 = mockRes();
+      await handler(mockReq({ method: "POST", cookie: "hp_session=" + auth.createSession(), body: { action: "start", keyword: "hotel", city: "Itapeva", radius_km: 25 } }), res2);
+      assert.equal(res2.body.parts, 1);
+      assert.equal(jobs[0].radius_m, 25000);
+    });
+  } finally {
+    global.fetch = realFetch; server.close();
+  }
+});

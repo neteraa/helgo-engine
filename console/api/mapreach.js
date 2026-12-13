@@ -58,15 +58,37 @@ module.exports = async (req, res) => {
       });
       const places = await geo.json();
       if (!places.length) return res.status(422).json({ error: "Não consegui localizar essa cidade." });
-      const payload = {
-        keywords, lat: Number(places[0].lat), lon: Number(places[0].lon),
-        radius_m: Math.max(1000, Math.min(100000, Number(body.radius_km || 25) * 1000)),
-        zoom: 15, lang: "pt-BR", enrich: true,
-        max_minutes: Math.max(1, Math.min(120, Number(body.max_minutes || 5))),
-        name: keywords.join(", ") + " — " + city
-      };
-      const r = await upstream("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      return res.status(r.status).json(await r.json());
+      // O motor aceita no máximo 50 km por busca. Para regiões maiores, cobre
+      // o círculo com 7 buscas de 50 km (uma no centro e 6 em volta).
+      const lat = Number(places[0].lat), lon = Number(places[0].lon);
+      const radiusKm = Math.max(1, Math.min(100, Number(body.radius_km || 25)));
+      const minutes = Math.max(1, Math.min(120, Number(body.max_minutes || 10)));
+      const label = keywords.join(", ") + " — " + city;
+      const centers = [];
+      if (radiusKm <= 50) centers.push({ lat, lon, r: radiusKm });
+      else {
+        const d = radiusKm * Math.sqrt(3) / 2;
+        centers.push({ lat, lon, r: 50 });
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i;
+          centers.push({ lat: lat + (d * Math.cos(ang)) / 111.32, lon: lon + (d * Math.sin(ang)) / (111.32 * Math.cos(lat * Math.PI / 180)), r: 50 });
+        }
+      }
+      const ids = [];
+      for (let i = 0; i < centers.length; i++) {
+        const c = centers[i];
+        const payload = {
+          keywords, lat: Number(c.lat.toFixed(5)), lon: Number(c.lon.toFixed(5)),
+          radius_m: Math.round(c.r * 1000), zoom: 15, lang: "pt-BR", enrich: true,
+          max_minutes: minutes,
+          name: label + (centers.length > 1 ? " (" + radiusKm + " km, parte " + (i + 1) + "/" + centers.length + ")" : "")
+        };
+        const r = await upstream("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) return res.status(r.status).json({ error: (data && (data.error || data.message)) || "O motor recusou a busca.", created: ids });
+        ids.push(data.id);
+      }
+      return res.status(200).json({ id: ids[0], ids, parts: ids.length });
     }
     const id = String(body.id || "");
     if (!ID_RE.test(id)) return res.status(400).json({ error: "ID inválido." });

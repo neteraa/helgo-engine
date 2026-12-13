@@ -511,9 +511,9 @@
     $("start").textContent = "INICIANDO…";
     try {
       const j = await postJson("/api/mapreach", { action: "start", keyword: $("keyword").value, city: $("city").value, radius_km: Number($("radius").value), max_minutes: Number($("duration").value) });
-      $("error").textContent = "Busca criada.";
+      $("error").textContent = j.parts > 1 ? "Busca criada em " + j.parts + " partes de 50 km." : "Busca criada.";
       await refresh();
-      poll(j.id);
+      for (const id of (j.ids || [j.id])) poll(id);
     } catch (e) {
       if (!(e instanceof LoginRequired)) $("error").textContent = e.message;
     } finally {
