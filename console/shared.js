@@ -138,6 +138,7 @@
     { id: "diarias", label: "Diárias pedidas", type: "text", placeholder: "Ex.: 2 diárias. Deixe vazio se ainda não definiu" },
     { id: "pessoas", label: "Pessoas na hospedagem", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
     { id: "audiencia", label: "Números reais de audiência que podem ser citados", type: "textarea", placeholder: "Só números confirmados. Deixe vazio para não citar nenhum." },
+    { id: "audio", label: "Texto do áudio com a voz clonada (use {hotel} para o nome do lugar; vazio = sem áudio)", type: "textarea", placeholder: "Ex.: Oi, tudo bem? Aqui é a Aline! A gente adoraria conhecer {hotel}..." },
     { id: "observacoes", label: "Outras orientações para as mensagens", type: "textarea", placeholder: "Ex.: tom mais leve, mencionar que somos da região" }
   ];
 

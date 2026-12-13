@@ -424,3 +424,58 @@ test("assinatura com links entra sempre no fim do WhatsApp", () => {
   assert.equal(S.withSignature(S.withSignature("Oi!", terms), terms), S.withSignature("Oi!", terms));
   assert.equal(S.withSignature("Oi!", {}), "Oi!");
 });
+
+test("áudio com a voz clonada vai antes do texto, e falha no áudio não bloqueia o texto", async () => {
+  const evoCalls = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) return res.end(JSON.stringify([{ exists: true, jid: JSON.parse(raw).numbers[0] + "@s.whatsapp.net" }]));
+    evoCalls.push({ url: req.url, body: JSON.parse(raw) });
+    res.end(JSON.stringify({ key: { id: "E" + evoCalls.length } }));
+  });
+  let elFail = false;
+  const elServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    if (req.url === "/v1/voices") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ voices: [{ name: "Aline", voice_id: "VOZ1" }] })); }
+    assert.match(req.url, /^\/v1\/text-to-speech\/VOZ1/);
+    if (elFail) { res.statusCode = 401; return res.end("{}"); }
+    res.setHeader("content-type", "audio/mpeg"); res.end(Buffer.from("MP3DATA"));
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([evoServer, elServer, kvServer].map(s => new Promise(r => s.listen(0, r))));
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "k",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_MIN_GAP_SECONDS: "20",
+      ELEVENLABS_API_KEY: "el", ELEVENLABS_BASE_URL: "http://127.0.0.1:" + elServer.address().port, ANTHROPIC_API_KEY: undefined
+    }, async () => {
+      delete require.cache[require.resolve("../lib/voice.js")];
+      delete require.cache[require.resolve("../api/whatsapp.js")];
+      const auth = require("../lib/auth.js");
+      const store = require("../lib/store.js");
+      const wa = require("../api/whatsapp.js");
+      await store.setTerms({ audio: "Oi! A gente adoraria conhecer {hotel}." });
+      const cookie = "hp_session=" + auth.createSession();
+      let res = mockRes();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "test-send", number: "15991234567" } }), res);
+      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+      assert.equal(res.body.audio, true);
+      assert.equal(res.body.script, "Oi! A gente adoraria conhecer Pousada Teste.");
+      assert.match(evoCalls[0].url, /sendWhatsAppAudio/);
+      assert.equal(evoCalls[0].body.audio, Buffer.from("MP3DATA").toString("base64"));
+      assert.match(evoCalls[1].url, /sendText/);
+      elFail = true;
+      res = mockRes();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "test-send", number: "15991234567" } }), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.audio, false);
+      assert.match(res.body.audioError, /401/);
+      assert.match(evoCalls[evoCalls.length - 1].url, /sendText/);
+    });
+  } finally {
+    evoServer.close(); elServer.close(); kvServer.close();
+    delete require.cache[require.resolve("../lib/voice.js")];
+  }
+});

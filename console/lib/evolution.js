@@ -76,6 +76,15 @@ async function sendText(number, text, delayMs) {
   return (r.data && r.data.key && r.data.key.id) || "";
 }
 
+// Áudio como mensagem de voz (aparece como se tivesse sido gravado na hora).
+async function sendAudio(number, base64, delayMs) {
+  const body = { number, audio: base64, encoding: true };
+  if (delayMs) body.delay = delayMs;
+  const r = await call("/message/sendWhatsAppAudio/" + inst(), { method: "POST", body, timeout: 45000 });
+  if (!r.ok) throw new Error("Envio do áudio recusado pela Evolution (" + r.status + ").");
+  return (r.data && r.data.key && r.data.key.id) || "";
+}
+
 // Liga o aviso de mensagens recebidas (respostas dos hotéis) para o painel.
 async function setWebhook(url) {
   const r = await call("/webhook/set/" + inst(), { method: "POST", body: { webhook: { enabled: true, url, byEvents: false, base64: false, events: ["MESSAGES_UPSERT"] } } });
@@ -93,4 +102,4 @@ function webhookToken() {
   return require("crypto").createHash("sha256").update("helgo-webhook\0" + (c ? c.key : "")).digest("hex").slice(0, 40);
 }
 
-module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText, setWebhook, getWebhook, webhookToken };
+module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText, sendAudio, setWebhook, getWebhook, webhookToken };

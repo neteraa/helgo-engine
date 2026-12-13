@@ -9,6 +9,24 @@ const evo = require("../lib/evolution.js");
 const sender = require("../lib/sender.js");
 const shared = require("../shared.js");
 const { readJsonBody } = require("../lib/http.js");
+const voice = require("../lib/voice.js");
+
+// Manda o áudio com a voz clonada antes do texto, se estiver configurado.
+// Falha no áudio não impede o texto.
+async function maybeAudio(number, hotelName) {
+  if (!voice.configured()) return { audio: false };
+  const terms = shared.cleanTerms((await store.getTerms()) || {});
+  const script = voice.scriptFor(terms.audio, hotelName);
+  if (!script) return { audio: false };
+  try {
+    const b64 = await voice.speak(script);
+    const id = await evo.sendAudio(number, b64, 2000);
+    await store.wa.markOurs(id);
+    return { audio: true, script };
+  } catch (e) {
+    return { audio: false, audioError: e.message };
+  }
+}
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -22,7 +40,7 @@ module.exports = async (req, res) => {
       const [state, st, recent, auto, convs] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(10), store.wa.autoEnabled(), store.wa.recentConvs(30)]);
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -58,7 +76,8 @@ module.exports = async (req, res) => {
       try { text = messages.aiConfigured() ? (await messages.generateWithClaude(lead, terms, null)).whatsapp : messages.templateMessages(lead, terms).whatsapp; }
       catch { text = messages.templateMessages(lead, terms).whatsapp; }
       text = "[TESTE] Responda como se fosse a pousada para ver o atendimento automático.\n\n" + text;
-      const id = await evo.sendText(jid, text);
+      const audioOut = await maybeAudio(jid, lead.name);
+      const id = await evo.sendText(jid, text, audioOut.audio ? 4000 : 0);
       const key = "teste:" + jid;
       const at = new Date().toISOString();
       await store.wa.markOurs(id);
@@ -66,7 +85,7 @@ module.exports = async (req, res) => {
       if (jid !== bp.e164) await store.wa.mapNumber(bp.e164, key);
       await store.wa.setConv(key, { name: "Teste (" + jid + ")", number: jid, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: at, messages: [{ from: "nos", text, at }] });
       await store.wa.log({ at, key, name: "Teste", number: jid, result: "teste" });
-      return res.status(200).json({ ok: true, text });
+      return res.status(200).json({ ok: true, text, audio: audioOut.audio, audioError: audioOut.audioError, script: audioOut.script });
     }
     if (body.action === "conv-auto") {
       const key = String(body.key || "").slice(0, 300);
@@ -105,9 +124,10 @@ module.exports = async (req, res) => {
         await store.wa.log({ ...entry, result: "sem_whatsapp" });
         return res.status(422).json({ error: "Esse número não tem WhatsApp" + (target.landline ? " (é fixo)." : ".") });
       }
-      let messageId;
+      let messageId, audioOut = { audio: false };
       try {
-        messageId = await evo.sendText(jidNumber, text);
+        audioOut = await maybeAudio(jidNumber, entry.name);
+        messageId = await evo.sendText(jidNumber, text, audioOut.audio ? 4000 : 0);
       } catch (e) {
         await store.wa.log({ ...entry, result: "falhou", detail: e.message });
         return res.status(502).json({ error: e.message });
@@ -117,7 +137,8 @@ module.exports = async (req, res) => {
       await store.wa.markOurs(messageId);
       await store.wa.mapNumber(target.number, key);
       if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);
-      await store.wa.setConv(key, { name: entry.name, number: jidNumber, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at, messages: [{ from: "nos", text, at: entry.at }] });
+      await store.wa.setConv(key, { name: entry.name, number: jidNumber, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
+        messages: (audioOut.audio ? [{ from: "nos", text: "(áudio) " + audioOut.script, at: entry.at }] : []).concat({ from: "nos", text, at: entry.at }) });
       const prev = contacts[key] || {};
       const record = {
         ...prev, state: "contato_iniciado", whatsapp: text, name: entry.name, phone: target.number,
@@ -127,7 +148,7 @@ module.exports = async (req, res) => {
       };
       await store.setContact(key, record);
       await store.wa.log({ ...entry, result: "enviado", messageId });
-      return res.status(200).json({ ok: true, contact: record, count: st.count + 1, dailyLimit: cfg.dailyLimit });
+      return res.status(200).json({ ok: true, contact: record, count: st.count + 1, dailyLimit: cfg.dailyLimit, audio: audioOut.audio, audioError: audioOut.audioError });
     } finally {
       await store.wa.unlock();
     }

@@ -361,7 +361,8 @@
         updateContactedMetric();
         const sel = document.querySelector('select[data-state="' + CSS.escape(d.sendWa) + '"]');
         if (sel) sel.value = "contato_iniciado";
-        t.textContent = "Enviado (" + out.count + "/" + out.dailyLimit + " hoje)";
+        t.textContent = "Enviado" + (out.audio ? " com áudio" : "") + " (" + out.count + "/" + out.dailyLimit + " hoje)";
+        if (out.audioError) alert("O texto foi enviado, mas o áudio falhou: " + out.audioError);
         waRefresh();
       } catch (e) {
         if (e instanceof LoginRequired) return;
@@ -591,7 +592,7 @@
     const number = prompt("Número para o teste (DDD + número). Ele recebe a mensagem de primeiro contato; responda como se fosse a pousada.");
     if (!number) return;
     $("waError").textContent = "";
-    try { await postJson("/api/whatsapp", { action: "test-send", number }); $("waError").textContent = "Teste enviado. Responda no WhatsApp desse número."; await waRefresh(); }
+    try { const o = await postJson("/api/whatsapp", { action: "test-send", number }); $("waError").textContent = "Teste enviado" + (o.audio ? " com áudio" : "") + (o.audioError ? " (áudio falhou: " + o.audioError + ")" : "") + ". Responda no WhatsApp desse número."; await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
   $("waRefresh").addEventListener("click", waRefresh);
