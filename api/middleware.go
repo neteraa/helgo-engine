@@ -23,6 +23,13 @@ type ValidateKeyFunc func(ctx context.Context, key string) (keyID int, keyName s
 func KeyAuth(validateKey ValidateKeyFunc) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// The health endpoint is intentionally public so the platform can
+			// verify process readiness without an API credential.
+			if r.URL.Path == "/api/v1/health" {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 			// Check Authorization header
 			authHeader := r.Header.Get("Authorization")
 			if authHeader == "" {
