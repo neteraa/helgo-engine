@@ -272,6 +272,7 @@
   const leadCache = new Map(); // jobId -> leads
 
   function renderAllOpenLeads() {
+    if (places.open && document.getElementById("placeDetail")) renderPlaces();
     for (const id of app.openJobs) {
       const box = $("leads-" + id);
       if (box && leadCache.has(id)) renderLeadsInto(box, leadCache.get(id));
@@ -313,6 +314,9 @@
       const sel = document.querySelector('select[data-state="' + CSS.escape(key) + '"]');
       if (sel) sel.value = rec.state || "nao_abordado";
       button.textContent = "Gerar de novo";
+      // atualiza a etiqueta de estado na tabela de lugares
+      const badge = document.querySelector('tr.row[data-place="' + CSS.escape(key) + '"] .st');
+      if (badge) { const st = rec.state || "nao_abordado"; badge.className = "st " + st; badge.textContent = (S.CONTACT_STATES.find(x => x.id === st) || {}).label || st; }
     } catch (e) {
       if (!(e instanceof LoginRequired)) area.innerHTML = '<div class="error">' + esc(e.message) + "</div>";
       button.textContent = "Tentar de novo";
@@ -326,7 +330,9 @@
     return ta ? ta.value.trim() : "";
   }
 
-  $("jobs").addEventListener("click", async ev => {
+  // Os cartões de lugar aparecem em "Buscas feitas" e na tabela de lugares.
+  const onCards = (type, fn) => { $("jobs").addEventListener(type, fn); $("placesBody").addEventListener(type, fn); };
+  onCards("click", async ev => {
     const t = ev.target.closest("button");
     if (!t) return;
     const d = t.dataset;
@@ -408,7 +414,7 @@
     }
   });
 
-  $("jobs").addEventListener("change", async ev => {
+  onCards("change", async ev => {
     const sel = ev.target.closest("select[data-state]");
     if (!sel) return;
     const key = sel.dataset.state;
@@ -418,13 +424,14 @@
     try {
       await saveContact(key, { state: sel.value, name: S.leadName(lead), phone: (wa && wa.number) || lead.phone || "", instagram: ig ? ig.handle : "" });
       if (sel.value === "nao_contatar" || (app.contacts[key] && app.contacts[key].state !== sel.value)) renderAllOpenLeads();
+      else if (places.open) renderPlaces();
     } catch (e) {
       if (!(e instanceof LoginRequired)) alert(e.message);
     }
   });
 
   // Edições no texto ficam salvas.
-  $("jobs").addEventListener("focusout", async ev => {
+  onCards("focusout", async ev => {
     const ta = ev.target.closest("textarea[data-edit]");
     if (!ta) return;
     const key = ta.dataset.key, field = ta.dataset.edit;
@@ -562,6 +569,8 @@
       $("waReplies").textContent = (w.recent || []).filter(r => r.result === "resposta_auto").length;
       $("waQueue").textContent = w.queue || 0;
       $("waQueueInfo").textContent = w.queue ? "Disparo automático em andamento: próximos " + (w.queueNext || []).join(", ") + (w.paused ? ". PAUSADO." : ". Envia um por vez no horário, respeitando o limite do dia.") : "Fila vazia. Para disparar, abra uma busca e clique em \"Disparo automático para esta busca\".";
+      const hot = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
+      $("tabHot").hidden = !hot; $("tabHot").textContent = hot;
       $("waHot").textContent = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
       renderAuto(w);
       if (was !== app.wa.ready) renderAllOpenLeads();
@@ -659,6 +668,123 @@
     }
   });
 
+  // ---------- abas ----------
+  function showTab(name) {
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+    document.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
+    try { localStorage.setItem("hp_tab", name); } catch {}
+    if (name === "lugares") loadPlaces(false);
+  }
+  $("tabs").addEventListener("click", ev => { const b = ev.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
+
+  // ---------- lugares (todas as buscas juntas) ----------
+  const places = { list: [], byKey: new Map(), jobs: [], loading: false, loadedAt: 0, limit: 150, open: null };
+  function cityOf(lead) {
+    if (lead.city) return lead.city;
+    const m = String(lead.address || "").match(/,\s*([^,]+?)\s*-\s*[A-Z]{2}\b/);
+    return m ? m[1] : "";
+  }
+  async function loadPlaces(force) {
+    if (places.loading || (!force && Date.now() - places.loadedAt < 60000 && places.list.length)) { renderPlaces(); return; }
+    places.loading = true;
+    try {
+      const data = await api("/api/mapreach");
+      const jobs = Array.isArray(data) ? data : (data.jobs || []);
+      places.jobs = jobs;
+      const sel = $("fJob"), cur = sel.value;
+      sel.innerHTML = '<option value="">Todas as buscas</option>' + jobs.map(j => '<option value="' + esc(j.id) + '">' + esc(j.name || j.id) + " (" + Number((j.summary || {}).places || 0) + ")</option>").join("");
+      sel.value = cur;
+      const queue = jobs.filter(j => Number((j.summary || {}).places || 0) > 0);
+      for (let i = 0; i < queue.length; i += 4) {
+        await Promise.all(queue.slice(i, i + 4).map(async j => {
+          if (!force && leadCache.has(String(j.id)) && j.status !== "running") return;
+          try {
+            const d = await api("/api/mapreach?id=" + encodeURIComponent(j.id) + "&download=json");
+            leadCache.set(String(j.id), Array.isArray(d) ? d : (d.leads || d.results || []));
+          } catch {}
+        }));
+      }
+      places.byKey = new Map();
+      for (const j of jobs) {
+        for (const lead of leadCache.get(String(j.id)) || []) {
+          const key = S.leadKey(lead);
+          const hit = places.byKey.get(key);
+          if (hit) hit.jobs.add(String(j.id));
+          else places.byKey.set(key, { key, lead, jobs: new Set([String(j.id)]) });
+        }
+      }
+      places.list = [...places.byKey.values()];
+      places.loadedAt = Date.now();
+    } catch (e) {
+      if (!(e instanceof LoginRequired)) $("placesBody").innerHTML = '<tr><td colspan="5" class="error">' + esc(e.message) + "</td></tr>";
+    } finally {
+      places.loading = false;
+    }
+    renderPlaces();
+  }
+  function filteredPlaces() {
+    const q = $("fText").value.trim().toLowerCase();
+    const job = $("fJob").value, waf = $("fWa").value, stf = $("fState").value;
+    return places.list.filter(p => {
+      const l = p.lead, st = (app.contacts[p.key] || {}).state || "nao_abordado";
+      if (job && !p.jobs.has(job)) return false;
+      const wa = S.whatsappTarget(l);
+      if (waf === "cel" && !(wa && !wa.landline)) return false;
+      if (waf === "tel" && !wa) return false;
+      if (stf === "novo" && S.CONTACTED_STATES.includes(st)) return false;
+      if (stf === "contatado" && !S.CONTACTED_STATES.includes(st)) return false;
+      if (stf === "quente" && !["respondeu", "interessado"].includes(st)) return false;
+      if (q && !(S.leadName(l) + " " + (l.address || "") + " " + (l.category || "")).toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+  function renderPlaces() {
+    const all = places.list;
+    $("pTotal").textContent = all.length;
+    $("pWa").textContent = all.filter(p => { const w = S.whatsappTarget(p.lead); return w && !w.landline; }).length;
+    $("pDone").textContent = all.filter(p => S.CONTACTED_STATES.includes((app.contacts[p.key] || {}).state)).length;
+    const list = filteredPlaces();
+    $("pCount").textContent = list.length + " lugares no filtro";
+    if (!list.length) {
+      $("placesBody").innerHTML = '<tr><td colspan="5" class="muted">' + (places.loading ? "Carregando lugares…" : all.length ? "Nenhum lugar com esse filtro." : "Nenhum lugar ainda. Faça uma busca na aba \"Nova busca\".") + "</td></tr>";
+      $("placesMore").hidden = true;
+      return;
+    }
+    const label = id => (S.CONTACT_STATES.find(s => s.id === id) || {}).label || id;
+    $("placesBody").innerHTML = list.slice(0, places.limit).map(p => {
+      const l = p.lead, wa = S.whatsappTarget(l), ig = S.instagramProfile(l);
+      const st = (app.contacts[p.key] || {}).state || "nao_abordado";
+      const waCell = wa ? '<a href="https://wa.me/' + esc(wa.number) + '" target="_blank" rel="noopener noreferrer">+' + esc(wa.number) + "</a>" + (wa.landline ? '<span class="tag">fixo (pode não ter WhatsApp)</span>' : "") : '<span class="muted">—</span>';
+      const igCell = ig ? '<a href="' + esc(ig.url) + '" target="_blank" rel="noopener noreferrer">@' + esc(ig.handle) + "</a>" : '<span class="muted">—</span>';
+      let row = '<tr class="row" data-place="' + esc(p.key) + '"><td><b>' + esc(S.leadName(l)) + '</b><span class="tag">' + esc(l.category || "") + '</span></td><td class="hide-m">' + esc(cityOf(l)) + '</td><td class="wa">' + waCell + '</td><td class="hide-m">' + igCell + '</td><td><span class="st ' + esc(st) + '">' + esc(label(st)) + "</span></td></tr>";
+      if (places.open === p.key) row += '<tr><td colspan="5" class="detail" id="placeDetail">' + leadCard(l) + "</td></tr>";
+      return row;
+    }).join("");
+    $("placesMore").hidden = list.length <= places.limit;
+  }
+  $("placesBody").addEventListener("click", ev => {
+    if (ev.target.closest("a")) return;
+    const tr = ev.target.closest("tr.row");
+    if (!tr) return;
+    places.open = places.open === tr.dataset.place ? null : tr.dataset.place;
+    renderPlaces();
+  });
+  ["fText", "fJob", "fWa", "fState"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => { places.limit = 150; renderPlaces(); }));
+  $("placesMore").addEventListener("click", () => { places.limit += 150; renderPlaces(); });
+  $("placesReload").addEventListener("click", () => loadPlaces(true));
+  $("queueFiltered").addEventListener("click", async () => {
+    const list = filteredPlaces().map(p => p.lead);
+    if (!list.length) return alert("Nenhum lugar no filtro.");
+    if (!termsReady()) { alert("Confirme as condições da permuta antes do disparo."); return; }
+    const w = app.wa || {};
+    if (!confirm("Colocar " + list.length + " lugares na fila do disparo automático?\n\nO sistema manda sozinho, um por vez: até " + (w.dailyLimit || "?") + " por dia, das " + (w.startHour ?? 8) + "h às " + (w.endHour ?? 19) + "h, com intervalo aleatório. Cada mensagem é escrita pela IA para o lugar, com o áudio da Aline. Quem já foi contatado ou não tem telefone fica de fora.")) return;
+    try {
+      const out = await postJson("/api/whatsapp", { action: "queue-add", leads: list });
+      alert(out.added + " lugares entraram na fila (" + out.queue + " no total).\nFicaram de fora: " + out.skipped.semTelefone + " sem telefone, " + out.skipped.jaContatado + " já contatados, " + out.skipped.jaEnviado + " já receberam" + (out.already ? ", " + out.already + " já estavam na fila" : "") + ".");
+      waRefresh();
+    } catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }
+  });
+
   // ---------- início ----------
   let timer = null;
   async function boot() {
@@ -669,6 +795,9 @@
       await loadState();
       renderTermsForm();
       updateContactedMetric();
+      let tab = "lugares";
+      try { tab = localStorage.getItem("hp_tab") || "lugares"; } catch {}
+      showTab(document.querySelector('[data-pane="' + tab + '"]') ? tab : "lugares");
       await Promise.all([health(), refresh(), waRefresh()]);
       if (!timer) timer = setInterval(() => { health(); refresh(); }, 15000);
     } catch (e) {
