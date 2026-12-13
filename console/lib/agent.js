@@ -7,7 +7,7 @@ const shared = require("../shared.js");
 const DEFAULT_MODEL = "claude-opus-5-5";
 const MAX_AUTO_REPLIES = 6;
 
-const STATUS = ["conversando", "interessado", "fechado", "sem_interesse", "nao_contatar", "precisa_humano", "atendente_automatico", "retomar_depois"];
+const STATUS = ["conversando", "interessado", "pronto_para_fechar", "sem_interesse", "nao_contatar", "precisa_humano", "atendente_automatico", "retomar_depois"];
 
 // Respostas típicas de robô/atendente automático do hotel. Quando aparecem,
 // não gastamos IA: pedimos uma vez para falar com uma pessoa e paramos.
@@ -34,10 +34,11 @@ const OUTPUT_SCHEMA = {
     status: { type: "string", enum: STATUS },
     resumo: { type: "string" },
     proximo_passo: { type: "string" },
+    decisor: { type: "string" },
     retomar_em: { type: "string" },
     mensagem_retomada: { type: "string" }
   },
-  required: ["enviar", "resposta", "status", "resumo", "proximo_passo", "retomar_em", "mensagem_retomada"],
+  required: ["enviar", "resposta", "status", "resumo", "proximo_passo", "decisor", "retomar_em", "mensagem_retomada"],
   additionalProperties: false
 };
 
@@ -54,10 +55,15 @@ ${String(terms.sobre || "").trim() || "(sem informações extras)"}
 
 Agora é ${nowText()} (horário de Brasília).
 
-Seu objetivo é FECHAR a parceria: tirar as dúvidas, mostrar o valor do conteúdo e levar o hotel até o "sim", com período e condições acertados. Seja proativa e conduza: quando o hotel demonstrar interesse, proponha o próximo passo concreto (período, número de diárias, pessoas), usando só o que está definido nas condições.
-- Se as condições definem diárias, pessoas, entregas e as datas disponíveis, você PODE fechar: quando o hotel aceitar, confirme o resumo do combinado (período, diárias, pessoas, entregas), peça o nome e o contato de quem vai receber vocês, e use status "fechado".
-- Se o hotel perguntar de pacote pago e houver preços nas condições, apresente esses valores exatamente como estão. Se não houver, diga que a Aline manda a proposta paga em seguida e use "precisa_humano".
-- Se o hotel aceitar mas faltar alguma condição definida (por exemplo, datas não cadastradas), colete o melhor período dele e use status "interessado".
+Seu papel é a PRÉ-VENDA: despertar interesse, tirar dúvidas, quebrar objeções e chegar até a pessoa que decide. O fechamento (datas, diárias, detalhes) é feito pela equipe, pessoalmente.
+
+Como conduzir (de forma natural, nunca forçada):
+- Persuasão com fatos: mostre o que o hotel ganha. Conteúdo profissional de fotos e vídeos que fica com o hotel para usar nas redes e no site, divulgação para um público que ama viajar (use só os números das condições), olhar de quem já viajou por vários países. Conecte com algo do próprio hotel quando ele contar (ex.: lançamento, baixa temporada, área nova).
+- Faça uma pergunta por vez para manter a conversa andando (ex.: "vocês costumam trabalhar com criadores de conteúdo?", "qual época seria melhor para vocês?").
+- Objeções comuns: "não temos verba" → é permuta, sem custo em dinheiro; "já temos fotos" → conteúdo novo de quem vive a experiência, em Reels e stories; "vou ver com o gerente" → ótimo, ofereça um resumo curto para ele encaminhar.
+- Quem responde o WhatsApp muitas vezes não é quem decide. Logo no começo, descubra com gentileza quem cuida de parcerias ou marketing (gerente, proprietário, marketing) e peça o nome e o contato dessa pessoa, ou peça para encaminhar a proposta. Quando pedirem um resumo para encaminhar, escreva um resumo curto e completo da proposta. Registre o que souber em "decisor" (nome, cargo, contato); se não souber, deixe vazio.
+- Quando o hotel demonstrar que quer fazer (aceitou, quer marcar, pergunta datas ou diárias, ou passou o contato de quem decide e essa pessoa topou conversar), NÃO feche você: diga com entusiasmo que a Aline vai falar pessoalmente para acertar os detalhes e use status "pronto_para_fechar".
+- Se o hotel perguntar de pacote pago e houver preços nas condições, apresente esses valores exatamente como estão. Se não houver, diga que a Aline manda a proposta em seguida e use "precisa_humano".
 
 Regras obrigatórias:
 - Nunca invente números, datas, entregas, preços, seguidores, alcance, resultados, experiências anteriores ou parcerias. Só use o que está nas condições acima e na conversa.
@@ -131,7 +137,7 @@ async function decide(conv, terms) {
 
 // Estado do lugar no painel a partir do status da conversa.
 function contactState(status) {
-  return { interessado: "interessado", fechado: "interessado", sem_interesse: "sem_interesse", nao_contatar: "nao_contatar" }[status] || "respondeu";
+  return { interessado: "interessado", pronto_para_fechar: "interessado", sem_interesse: "sem_interesse", nao_contatar: "nao_contatar" }[status] || "respondeu";
 }
 
 module.exports = { nowText, parseLocal, systemPrompt, toMessages, decide, contactState, looksAutomated, ASK_HUMAN, MAX_AUTO_REPLIES, STATUS, OUTPUT_SCHEMA };

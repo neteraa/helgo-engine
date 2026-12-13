@@ -777,3 +777,56 @@ test("retomada: hotel pede outro horário, a mensagem sai na hora marcada", asyn
     evoServer.close(); aiServer.close(); kvServer.close();
   }
 });
+
+test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", async () => {
+  const sent = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) return res.end(JSON.stringify([{ exists: true, jid: "551591234567@s.whatsapp.net" }]));
+    if (req.url.startsWith("/message/sendText/")) { sent.push(JSON.parse(raw)); return res.end(JSON.stringify({ key: { id: "N" + sent.length } })); }
+    res.statusCode = 404; res.end("{}");
+  });
+  const aiServer = http.createServer(async (req, res) => {
+    for await (const _ of req) {}
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ enviar: true, resposta: "Que demais! A Aline vai falar com você pessoalmente para acertar tudo.", status: "pronto_para_fechar", resumo: "Gerente topou a permuta", proximo_passo: "Aline combinar datas", decisor: "Marcos, gerente, 15 99999-0000", retomar_em: "", mensagem_retomada: "" }) }], usage: { input_tokens: 1, output_tokens: 1 } }));
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([evoServer, aiServer, kvServer].map(s => new Promise(r => s.listen(0, r))));
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "k",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_REPLY_HOURS: "0-24",
+      ANTHROPIC_API_KEY: "sk", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port, ELEVENLABS_API_KEY: undefined, WA_NOTIFY_NUMBER: "5511900001111"
+    }, async () => {
+      for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
+      const auth = require("../lib/auth.js");
+      const evo = require("../lib/evolution.js");
+      const wa = require("../api/whatsapp.js");
+      const hook = require("../api/webhook.js");
+      const cookie = "hp_session=" + auth.createSession();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "test-send", number: "15991234567" } }), mockRes());
+      sent.length = 0;
+      const inc = (id, text, jid) => mockReq({ method: "POST", query: { token: evo.webhookToken() }, body: { event: "messages.upsert", data: { key: { id, remoteJid: jid || "551591234567@s.whatsapp.net", fromMe: false }, message: { conversation: text } } } });
+      let res = mockRes(); await hook(inc("P1", "O gerente topou! Quando vocês podem vir?"), res);
+      assert.match(res.body.results[0], /pronto_para_fechar/);
+      assert.equal(sent.length, 2);
+      assert.equal(sent[1].number, "5511900001111");
+      assert.match(sent[1].text, /PRONTO PARA FECHAR/);
+      assert.match(sent[1].text, /Marcos, gerente/);
+      res = mockRes(); await hook(inc("P2", "ok obrigado", "5511900001111@s.whatsapp.net"), res);
+      assert.equal(res.body.results[0], "número da equipe");
+      res = mockRes(); await wa(mockReq({ cookie }), res);
+      const c = res.body.convs.find(x => x.status === "pronto_para_fechar");
+      assert.equal(c.alert, true);
+      assert.equal(c.decisor, "Marcos, gerente, 15 99999-0000");
+      await wa(mockReq({ method: "POST", cookie, body: { action: "conv-ack", key: c.key } }), mockRes());
+      res = mockRes(); await wa(mockReq({ cookie }), res);
+      assert.equal(res.body.convs.find(x => x.key === c.key).alert, false);
+    });
+  } finally {
+    evoServer.close(); aiServer.close(); kvServer.close();
+  }
+});

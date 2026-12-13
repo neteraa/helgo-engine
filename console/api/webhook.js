@@ -47,8 +47,24 @@ async function updateContact(key, conv, state) {
   await store.setContact(key, record);
 }
 
+// Avisa a equipe no WhatsApp pessoal (WA_NOTIFY_NUMBER) quando um hotel
+// está pronto para fechar ou precisa de alguém.
+function notifyNumber() {
+  return String(process.env.WA_NOTIFY_NUMBER || "").replace(/\D/g, "");
+}
+async function notifyTeam(conv, status) {
+  const to = notifyNumber();
+  if (!to) return;
+  const title = status === "pronto_para_fechar" ? "🔔 PRONTO PARA FECHAR" : "🔔 PRECISA DE VOCÊ";
+  const text = title + ": " + (conv.name || "hotel") + (conv.number ? " (+" + conv.number + ")" : "") +
+    (conv.resumo ? "\n\n" + conv.resumo : "") + (conv.decisor ? "\nQuem decide: " + conv.decisor : "") +
+    (conv.proximo ? "\nPróximo passo: " + conv.proximo : "") + "\n\nAssuma pelo WhatsApp do chip. A IA saiu da conversa.";
+  try { const id = await evo.sendText(to, text, 1000); await store.wa.markOurs(id); } catch {}
+}
+
 async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
+  if (notifyNumber() && msg.number === notifyNumber()) return "número da equipe";
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
   let key = await store.wa.keyForNumber(msg.number);
   if (!key) {
@@ -142,9 +158,10 @@ async function handle(msg) {
       return "erro da IA";
     }
     conv.resumo = String(out.resumo || "").slice(0, 300);
+    if (out.decisor) conv.decisor = String(out.decisor).slice(0, 200);
     conv.proximo = String(out.proximo_passo || "").slice(0, 300);
     conv.status = out.status;
-    conv.pending = out.status === "precisa_humano" || out.status === "interessado";
+    conv.pending = ["precisa_humano", "interessado", "pronto_para_fechar"].includes(out.status);
     let replyKind = "";
     if (out.enviar && out.resposta) {
       const delay = 3000 + Math.floor(Math.random() * 5000);
@@ -177,6 +194,10 @@ async function handle(msg) {
     }
     // Depois de fechado, interesse sem condições, recusa ou pedido para parar, a IA sai da conversa.
     if (!["conversando", "retomar_depois"].includes(out.status)) conv.auto = false;
+    if ((out.status === "pronto_para_fechar" || out.status === "precisa_humano") && !conv.notified) {
+      conv.alert = true; conv.notified = true;
+      await notifyTeam(conv, out.status);
+    }
     await store.wa.setConv(key, conv);
     await updateContact(key, conv, agent.contactState(out.status));
     await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: out.enviar ? "resposta_auto" : "lida", detail: out.status + (replyKind ? " · " + replyKind : "") });
