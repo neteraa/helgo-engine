@@ -43,7 +43,12 @@ async function updateContact(key, conv, state) {
     record.state = state;
     record.history = (prev.history || []).concat({ state, at, via: "atendimento" }).slice(-30);
   }
-  if (conv) { record.conversa = conv.resumo || ""; record.proximoPasso = conv.proximo || ""; }
+  if (conv) {
+    record.conversa = conv.resumo || ""; record.proximoPasso = conv.proximo || "";
+    if (conv.temperatura) record.temperatura = conv.temperatura;
+    if (conv.decisor) record.decisor = conv.decisor;
+    if (conv.messages && conv.messages.some(m => m.from === "hotel")) record.respondeu = true;
+  }
   await store.setContact(key, record);
 }
 
@@ -127,6 +132,7 @@ async function handle(msg) {
         const id = await evo.sendText(conv.number || msg.number, agent.ASK_HUMAN, 3000 + Math.floor(Math.random() * 4000));
         await store.wa.markOurs(id);
         conv.askedHuman = true;
+        conv.temperatura = "frio";
         conv.status = "atendente_automatico";
         conv.resumo = "Respondeu um atendente automático do hotel.";
         conv.proximo = "Pedimos para falar com uma pessoa; a IA volta se alguém da equipe responder.";
@@ -159,6 +165,7 @@ async function handle(msg) {
     }
     conv.resumo = String(out.resumo || "").slice(0, 300);
     if (out.decisor) conv.decisor = String(out.decisor).slice(0, 200);
+    if (["quente", "morno", "frio"].includes(out.temperatura)) conv.temperatura = out.temperatura;
     conv.proximo = String(out.proximo_passo || "").slice(0, 300);
     conv.status = out.status;
     conv.pending = ["precisa_humano", "interessado", "pronto_para_fechar"].includes(out.status);

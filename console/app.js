@@ -653,6 +653,7 @@
       return '<div class="conv"><div class="top"><strong>' + esc(c.name || c.key) + (c.number ? ' <span class="muted">+' + esc(c.number) + "</span>" : "") + '</strong><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
         (c.resumo ? '<div class="muted">' + esc(c.resumo) + "</div>" : "") +
         (c.status === "retomar_depois" && c.proximo ? '<div class="ok">' + esc(c.proximo) + "</div>" : "") +
+        (c.temperatura ? '<div class="muted">Chance de fechar: ' + ({ quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[c.temperatura] || c.temperatura) + "</div>" : "") +
         (c.decisor ? '<div class="muted"><b>Quem decide:</b> ' + esc(c.decisor) + "</div>" : "") +
         (showNext && c.proximo ? '<div class="warn">' + esc(c.proximo) + "</div>" : "") +
         "<details><summary>ver mensagens</summary>" + last + '<div class="actions"><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></details></div>";
@@ -798,7 +799,7 @@
       refreshFilterOptions();
       places.loadedAt = Date.now();
     } catch (e) {
-      if (!(e instanceof LoginRequired)) $("placesBody").innerHTML = '<tr><td colspan="5" class="error">' + esc(e.message) + "</td></tr>";
+      if (!(e instanceof LoginRequired)) $("placesBody").innerHTML = '<tr><td colspan="6" class="error">' + esc(e.message) + "</td></tr>";
     } finally {
       places.loading = false;
     }
@@ -808,6 +809,7 @@
     const q = $("fText").value.trim().toLowerCase();
     const job = $("fJob").value, waf = $("fWa").value, stf = $("fState").value;
     const uf = $("fUf").value, city = $("fCity").value, type = $("fType").value, igf = $("fIg").value;
+    const resp = $("fResp").value, temp = $("fTemp").value;
     return places.list.filter(p => {
       const l = p.lead, st = (app.contacts[p.key] || {}).state || "nao_abordado";
       if (job && !p.jobs.has(job)) return false;
@@ -822,6 +824,10 @@
       if (igf === "com" && !ig) return false;
       if (igf === "sem" && ig) return false;
       if (stf === "fila" && !(app.queued && app.queued.has(p.key))) return false;
+      const rec = app.contacts[p.key] || {};
+      if (resp === "sim" && !rec.respondeu) return false;
+      if (resp === "nao" && (rec.respondeu || !S.CONTACTED_STATES.includes(st))) return false;
+      if (temp && rec.temperatura !== temp) return false;
       if (stf === "novo" && S.CONTACTED_STATES.includes(st)) return false;
       if (stf === "contatado" && !S.CONTACTED_STATES.includes(st)) return false;
       if (stf === "quente" && !["respondeu", "interessado"].includes(st)) return false;
@@ -837,7 +843,7 @@
     const list = filteredPlaces();
     $("pCount").textContent = list.length + " lugares no filtro";
     if (!list.length) {
-      $("placesBody").innerHTML = '<tr><td colspan="5" class="muted">' + (places.loading ? "Carregando lugares…" : all.length ? "Nenhum lugar com esse filtro." : "Nenhum lugar ainda. Faça uma busca na aba \"Nova busca\".") + "</td></tr>";
+      $("placesBody").innerHTML = '<tr><td colspan="6" class="muted">' + (places.loading ? "Carregando lugares…" : all.length ? "Nenhum lugar com esse filtro." : "Nenhum lugar ainda. Faça uma busca na aba \"Nova busca\".") + "</td></tr>";
       $("placesPager").innerHTML = "";
       return;
     }
@@ -851,8 +857,10 @@
       if (app.queued && app.queued.has(p.key) && !S.CONTACTED_STATES.includes(st)) st = "na_fila";
       const waCell = wa ? '<a href="https://wa.me/' + esc(wa.number) + '" target="_blank" rel="noopener noreferrer">+' + esc(wa.number) + "</a>" + (wa.landline ? '<span class="tag">fixo (pode não ter WhatsApp)</span>' : "") : '<span class="muted">—</span>';
       const igCell = ig ? '<a href="' + esc(ig.url) + '" target="_blank" rel="noopener noreferrer">@' + esc(ig.handle) + "</a>" : '<span class="muted">—</span>';
-      let row = '<tr class="row" data-place="' + esc(p.key) + '"><td><b>' + esc(S.leadName(l)) + '</b><span class="tag">' + esc(l.category || "") + '</span></td><td class="hide-m">' + esc(cityOf(l)) + '</td><td class="wa">' + waCell + '</td><td class="hide-m">' + igCell + '</td><td><span class="st ' + esc(st) + '">' + esc(label(st)) + "</span></td></tr>";
-      if (places.open === p.key) row += '<tr><td colspan="5" class="detail" id="placeDetail">' + leadCard(l) + "</td></tr>";
+      const tempv = (app.contacts[p.key] || {}).temperatura;
+      const tempCell = tempv ? ({ quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[tempv] || tempv) : '<span class="muted">—</span>';
+      let row = '<tr class="row" data-place="' + esc(p.key) + '"><td><b>' + esc(S.leadName(l)) + '</b><span class="tag">' + esc(l.category || "") + '</span></td><td class="hide-m">' + esc(cityOf(l)) + '</td><td class="wa">' + waCell + '</td><td class="hide-m">' + igCell + '</td><td><span class="st ' + esc(st) + '">' + esc(label(st)) + "</span></td><td>" + tempCell + "</td></tr>";
+      if (places.open === p.key) row += '<tr><td colspan="6" class="detail" id="placeDetail">' + leadCard(l) + "</td></tr>";
       return row;
     }).join("");
     $("placesPager").innerHTML = pages > 1 ? '<button data-page="' + (places.page - 1) + '"' + (places.page ? "" : " disabled") + '>‹ Anterior</button><span class="muted">Página ' + (places.page + 1) + " de " + pages + " · " + (start + 1) + "–" + Math.min(list.length, start + places.perPage) + " de " + list.length + '</span><button data-page="' + (places.page + 1) + '"' + (places.page + 1 < pages ? "" : " disabled") + ">Próxima ›</button>" : "";
@@ -864,12 +872,12 @@
     places.open = places.open === tr.dataset.place ? null : tr.dataset.place;
     renderPlaces();
   });
-  ["fText", "fJob", "fWa", "fState", "fUf", "fCity", "fType", "fIg"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => {
+  ["fText", "fJob", "fWa", "fState", "fUf", "fCity", "fType", "fIg", "fResp", "fTemp"].forEach(id => $(id).addEventListener(id === "fText" ? "input" : "change", () => {
     if (id === "fUf") refreshFilterOptions();
     places.page = 0; places.open = null; renderPlaces();
   }));
   $("fClear").addEventListener("click", () => {
-    for (const id of ["fText", "fJob", "fState", "fUf", "fCity", "fType", "fIg"]) $(id).value = "";
+    for (const id of ["fText", "fJob", "fState", "fUf", "fCity", "fType", "fIg", "fResp", "fTemp"]) $(id).value = "";
     $("fWa").value = "";
     refreshFilterOptions(); places.page = 0; places.open = null; renderPlaces();
   });
