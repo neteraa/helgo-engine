@@ -242,10 +242,14 @@ function fakeUpstash() {
     switch (cmd) {
       case "GET": result = kv.has(k) ? kv.get(k) : null; break;
       case "SET": if (a.includes("NX") && kv.has(k)) result = null; else { kv.set(k, a[0]); result = "OK"; } break;
-      case "DEL": kv.delete(k); result = 1; break;
+      case "DEL": kv.delete(k); sets.delete(k); lists.delete(k); result = 1; break;
       case "INCR": kv.set(k, String(Number(kv.get(k) || 0) + 1)); result = Number(kv.get(k)); break;
       case "EXPIRE": result = 1; break;
-      case "SADD": (sets.get(k) || sets.set(k, new Set()).get(k)).add(a[0]); result = 1; break;
+      case "SADD": { const st = sets.get(k) || sets.set(k, new Set()).get(k); result = st.has(a[0]) ? 0 : 1; st.add(a[0]); break; }
+      case "SREM": result = sets.has(k) && sets.get(k).delete(a[0]) ? 1 : 0; break;
+      case "RPUSH": (lists.get(k) || lists.set(k, []).get(k)).push(a[0]); result = 1; break;
+      case "LPOP": { const l = lists.get(k) || []; result = l.length ? l.shift() : null; break; }
+      case "LLEN": result = (lists.get(k) || []).length; break;
       case "SISMEMBER": result = sets.has(k) && sets.get(k).has(a[0]) ? 1 : 0; break;
       case "HGET": result = (hashes.get(k) || new Map()).get(a[0]) ?? null; break;
       case "HSET": (hashes.get(k) || hashes.set(k, new Map()).get(k)).set(a[0], a[1]); result = 1; break;
@@ -451,8 +455,7 @@ test("áudio com a voz clonada vai antes do texto, e falha no áudio não bloque
       KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_MIN_GAP_SECONDS: "20",
       ELEVENLABS_API_KEY: "el", ELEVENLABS_BASE_URL: "http://127.0.0.1:" + elServer.address().port, ANTHROPIC_API_KEY: undefined
     }, async () => {
-      delete require.cache[require.resolve("../lib/voice.js")];
-      delete require.cache[require.resolve("../api/whatsapp.js")];
+      for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js"]) delete require.cache[require.resolve(m)];
       const auth = require("../lib/auth.js");
       const store = require("../lib/store.js");
       const wa = require("../api/whatsapp.js");
@@ -513,7 +516,7 @@ test("áudio do hotel é transcrito e respondido", async () => {
       ANTHROPIC_API_KEY: "sk", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port,
       ELEVENLABS_API_KEY: "el", ELEVENLABS_BASE_URL: "http://127.0.0.1:" + elServer.address().port, ELEVENLABS_VOICE_ID: "VOZ1"
     }, async () => {
-      for (const m of ["../lib/voice.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
+      for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
       const auth = require("../lib/auth.js");
       const evo = require("../lib/evolution.js");
       const wa = require("../api/whatsapp.js");
@@ -532,7 +535,7 @@ test("áudio do hotel é transcrito e respondido", async () => {
     });
   } finally {
     evoServer.close(); elServer.close(); aiServer.close(); kvServer.close();
-    for (const m of ["../lib/voice.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
+    for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
   }
 });
 
@@ -565,5 +568,69 @@ test("busca acima de 50 km vira 7 buscas de 50 km", async () => {
     });
   } finally {
     global.fetch = realFetch; server.close();
+  }
+});
+
+test("disparo automático: fila filtra e envia um por vez dentro dos limites", async () => {
+  const sent = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) { const n = JSON.parse(raw).numbers[0]; return res.end(JSON.stringify(n.endsWith("0000") ? [{ exists: false }] : [{ exists: true, jid: n + "@s.whatsapp.net" }])); }
+    if (req.url.startsWith("/message/sendText/")) { sent.push(JSON.parse(raw)); return res.end(JSON.stringify({ key: { id: "D" + sent.length } })); }
+    res.statusCode = 404; res.end("{}");
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([evoServer, kvServer].map(s => new Promise(r => s.listen(0, r))));
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "k",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_MIN_GAP_SECONDS: "20",
+      ANTHROPIC_API_KEY: undefined, ELEVENLABS_API_KEY: undefined
+    }, async () => {
+      for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js", "../api/dispatch.js"]) delete require.cache[require.resolve(m)];
+      const auth = require("../lib/auth.js");
+      const store = require("../lib/store.js");
+      const wa = require("../api/whatsapp.js");
+      const disp = require("../api/dispatch.js");
+      const cookie = "hp_session=" + auth.createSession();
+      await store.setTerms({ apresentacao: "Sou a Aline", confirmed: true });
+      const leads = [
+        { name: "Pousada A", phone: "15 99111-1111", mapsUrl: "a" },
+        { name: "Hotel Sem Fone", mapsUrl: "b" },
+        { name: "Hotel Sem Zap", phone: "15 99000-0000", mapsUrl: "c" },
+        { name: "Resort D", phone: "15 99222-2222", mapsUrl: "d" }
+      ];
+      let res = mockRes();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads } }), res);
+      assert.equal(res.body.added, 3);
+      assert.equal(res.body.skipped.semTelefone, 1);
+      res = mockRes();
+      await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads } }), res);
+      assert.equal(res.body.added, 0);
+      let r = await disp.tick();
+      assert.equal(r.sent, "Pousada A");
+      assert.equal(sent.length, 1);
+      assert.match(sent[0].text, /Pousada A/);
+      r = await disp.tick();
+      assert.equal(r.skipped, "aguardando intervalo");
+      assert.equal(sent.length, 1);
+      // libera o intervalo: o próximo sem WhatsApp é pulado e o Resort D é enviado
+      await store.wa.recordSent("x", "0", 0);
+      r = await disp.tick();
+      assert.equal(r.sent, "Resort D");
+      assert.equal(sent.length, 2);
+      assert.equal(await store.wa.queueLen(), 0);
+      // pausa segura a fila
+      await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads: [{ name: "Pousada E", phone: "15 99333-3333", mapsUrl: "e" }] } }), mockRes());
+      await store.wa.setPaused(true);
+      await store.wa.recordSent("x", "0", 0);
+      r = await disp.tick();
+      assert.equal(r.skipped, "pausado");
+      assert.equal(await store.wa.queueLen(), 1);
+    });
+  } finally {
+    evoServer.close(); kvServer.close();
   }
 });

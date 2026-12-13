@@ -10,23 +10,9 @@ const sender = require("../lib/sender.js");
 const shared = require("../shared.js");
 const { readJsonBody } = require("../lib/http.js");
 const voice = require("../lib/voice.js");
+const dispatch = require("../lib/dispatch.js");
+const { maybeAudio } = dispatch;
 
-// Manda o áudio com a voz clonada antes do texto, se estiver configurado.
-// Falha no áudio não impede o texto.
-async function maybeAudio(number, hotelName) {
-  if (!voice.configured()) return { audio: false };
-  const terms = shared.cleanTerms((await store.getTerms()) || {});
-  const script = voice.scriptFor(terms.audio, hotelName);
-  if (!script) return { audio: false };
-  try {
-    const b64 = await voice.speak(script);
-    const id = await evo.sendAudio(number, b64, 2000);
-    await store.wa.markOurs(id);
-    return { audio: true, script };
-  } catch (e) {
-    return { audio: false, audioError: e.message };
-  }
-}
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -37,10 +23,10 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const [state, st, recent, auto, convs] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(30)]);
+      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(30), store.wa.queueLen(), store.wa.queuePeek(3)]);
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, name: c.name, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -87,6 +73,28 @@ module.exports = async (req, res) => {
       await store.wa.log({ at, key, name: "Teste", number: jid, result: "teste" });
       return res.status(200).json({ ok: true, text, audio: audioOut.audio, audioError: audioOut.audioError, script: audioOut.script });
     }
+    if (body.action === "queue-add") {
+      const leads = Array.isArray(body.leads) ? body.leads.slice(0, 500) : [];
+      const contacts = await store.getContacts();
+      const skipped = { semTelefone: 0, jaContatado: 0, jaEnviado: 0 };
+      const items = [];
+      for (const lead of leads) {
+        if (!lead || typeof lead !== "object" || !shared.leadName(lead)) continue;
+        const key = shared.leadKey(lead);
+        const target = shared.whatsappTarget(lead);
+        if (!target) { skipped.semTelefone++; continue; }
+        const c = contacts[key];
+        if (c && shared.CONTACTED_STATES.includes(c.state)) { skipped.jaContatado++; continue; }
+        if (await store.wa.alreadySent(target.number)) { skipped.jaEnviado++; continue; }
+        items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString() });
+      }
+      const added = await store.wa.queueAdd(items);
+      return res.status(200).json({ added, already: items.length - added, skipped, queue: await store.wa.queueLen() });
+    }
+    if (body.action === "queue-clear") {
+      await store.wa.queueClear();
+      return res.status(200).json({ queue: 0 });
+    }
     if (body.action === "conv-auto") {
       const key = String(body.key || "").slice(0, 300);
       const conv = key && await store.wa.getConv(key);
@@ -103,55 +111,8 @@ module.exports = async (req, res) => {
     const lead = body.lead && typeof body.lead === "object" ? body.lead : null;
     if (!key || !lead) return res.status(400).json({ error: "Lugar não informado." });
     if (text.length < 20 || text.length > 2000) return res.status(400).json({ error: "Mensagem vazia ou longa demais. Prepare e revise o texto antes." });
-    const target = shared.whatsappTarget(lead);
-    if (!target) return res.status(400).json({ error: "Este lugar não tem telefone." });
-
-    if (!(await store.wa.lock(60))) return res.status(429).json({ error: "Já tem um envio em andamento. Espere um instante." });
-    try {
-      const now = new Date();
-      const [st, contacts] = await Promise.all([store.wa.state(sender.today(now)), store.getContacts()]);
-      const blocked = new Set(Object.values(contacts).filter(c => c && c.state === "nao_contatar").map(c => shared.digits(c.phone)).filter(Boolean));
-      const reason = sender.blockReason({
-        st, cfg, nowMs: now.getTime(), hour: sender.hourNow(now), contact: contacts[key],
-        numberAlreadySent: await store.wa.alreadySent(target.number), blockedNumbers: blocked, number: target.number
-      });
-      if (reason) return res.status(409).json({ error: reason });
-      if ((await evo.connectionState()) !== "open") return res.status(409).json({ error: "O chip não está conectado. Conecte pelo painel antes de enviar." });
-
-      const jidNumber = await evo.whatsappNumber(target.number);
-      const entry = { at: now.toISOString(), key, name: shared.leadName(lead).slice(0, 200), number: target.number };
-      if (!jidNumber) {
-        await store.wa.log({ ...entry, result: "sem_whatsapp" });
-        return res.status(422).json({ error: "Esse número não tem WhatsApp" + (target.landline ? " (é fixo)." : ".") });
-      }
-      let messageId, audioOut = { audio: false };
-      try {
-        audioOut = await maybeAudio(jidNumber, entry.name);
-        messageId = await evo.sendText(jidNumber, text, audioOut.audio ? 4000 : 0);
-      } catch (e) {
-        await store.wa.log({ ...entry, result: "falhou", detail: e.message });
-        return res.status(502).json({ error: e.message });
-      }
-      await store.wa.recordSent(sender.today(now), target.number, sender.nextAllowed(now.getTime(), cfg.minGap));
-      // prepara o atendimento das respostas deste lugar
-      await store.wa.markOurs(messageId);
-      await store.wa.mapNumber(target.number, key);
-      if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);
-      await store.wa.setConv(key, { name: entry.name, number: jidNumber, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
-        messages: (audioOut.audio ? [{ from: "nos", text: "(áudio) " + audioOut.script, at: entry.at }] : []).concat({ from: "nos", text, at: entry.at }) });
-      const prev = contacts[key] || {};
-      const record = {
-        ...prev, state: "contato_iniciado", whatsapp: text, name: entry.name, phone: target.number,
-        sentVia: "evolution", sentAt: entry.at, messageId,
-        history: (prev.history || []).concat({ state: "contato_iniciado", at: entry.at, via: "evolution" }).slice(-30),
-        updatedAt: entry.at
-      };
-      await store.setContact(key, record);
-      await store.wa.log({ ...entry, result: "enviado", messageId });
-      return res.status(200).json({ ok: true, contact: record, count: st.count + 1, dailyLimit: cfg.dailyLimit, audio: audioOut.audio, audioError: audioOut.audioError });
-    } finally {
-      await store.wa.unlock();
-    }
+    const out = await dispatch.sendToLead({ key, lead, text, cfg });
+    return res.status(out.status).json(out.body);
   } catch (error) {
     return res.status(502).json({ error: "Falha ao falar com a Evolution API: " + error.message });
   }

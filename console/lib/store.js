@@ -153,6 +153,37 @@ const wa = {
     for (const k of keys) { const c = await this.getConv(k); if (c) out.push({ key: k, ...c }); }
     return out;
   },
+  // Fila do disparo automático
+  async queueAdd(items) {
+    let added = 0;
+    for (const it of items) {
+      if (Number(await command(["SADD", PREFIX + "wa:queued", it.key])) === 1) {
+        await command(["RPUSH", PREFIX + "wa:queue", JSON.stringify(it)]);
+        added++;
+      }
+    }
+    return added;
+  },
+  async queuePop() {
+    const raw = await command(["LPOP", PREFIX + "wa:queue"]);
+    const it = parse(raw, null);
+    if (it) await command(["SREM", PREFIX + "wa:queued", it.key]);
+    return it;
+  },
+  async queuePushFront(it) {
+    await command(["LPUSH", PREFIX + "wa:queue", JSON.stringify(it)]);
+    await command(["SADD", PREFIX + "wa:queued", it.key]);
+  },
+  async queueLen() {
+    return Number(await command(["LLEN", PREFIX + "wa:queue"])) || 0;
+  },
+  async queuePeek(n) {
+    return ((await command(["LRANGE", PREFIX + "wa:queue", "0", String(n - 1)])) || []).map(x => parse(x, null)).filter(Boolean);
+  },
+  async queueClear() {
+    await command(["DEL", PREFIX + "wa:queue"]);
+    await command(["DEL", PREFIX + "wa:queued"]);
+  },
   async recent(n) {
     return ((await command(["LRANGE", PREFIX + "wa:log", "0", String(n - 1)])) || []).map(x => parse(x, null)).filter(Boolean);
   }

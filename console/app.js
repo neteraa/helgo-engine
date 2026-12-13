@@ -348,6 +348,19 @@
       askMarkStarted(d.openWa);
       return;
     }
+    if (d.queue) {
+      try {
+        let arr = leadCache.get(d.queue);
+        if (!arr) { const data = await api("/api/mapreach?id=" + encodeURIComponent(d.queue) + "&download=json"); arr = Array.isArray(data) ? data : (data.leads || data.results || []); leadCache.set(d.queue, arr); }
+        if (!termsReady()) { alert("Confirme as condições da permuta (passo 1) antes do disparo."); return; }
+        const w = app.wa || {};
+        if (!confirm("Colocar os lugares desta busca na fila do disparo automático?\n\nO sistema manda sozinho, um por vez: até " + (w.dailyLimit || "?") + " por dia, das " + (w.startHour ?? 8) + "h às " + (w.endHour ?? 19) + "h, com intervalo aleatório. Cada mensagem é escrita pela IA para o lugar, com o áudio da Aline. Quem já foi contatado ou não tem telefone fica de fora. Dá para pausar ou limpar a fila a qualquer momento.")) return;
+        const out = await postJson("/api/whatsapp", { action: "queue-add", leads: arr });
+        alert(out.added + " lugares entraram na fila (" + out.queue + " no total).\nFicaram de fora: " + out.skipped.semTelefone + " sem telefone, " + out.skipped.jaContatado + " já contatados, " + out.skipped.jaEnviado + " já receberam" + (out.already ? ", " + out.already + " já estavam na fila" : "") + ".");
+        waRefresh();
+      } catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }
+      return;
+    }
     if (d.sendWa) {
       const lead = app.leads.get(d.sendWa);
       const text = currentText(d.sendWa, "whatsapp");
@@ -442,7 +455,7 @@
         '<small class="muted">' + Number(s.places || 0) + " lugares · " + Number(s.tiles_done || 0) + "/" + Number(s.tiles_total || 0) + " áreas</small>" +
         '<div class="actions"><button data-open="' + esc(id) + '">Ver lugares</button>' +
         (j.status === "paused" || j.status === "interrupted" ? '<button data-resume="' + esc(id) + '">Retomar busca</button>' : "") +
-        '<a href="/api/mapreach?id=' + encodeURIComponent(id) + '&download=csv">Baixar CSV</a></div><div id="leads-' + esc(id) + '"></div></div>';
+        '<a href="/api/mapreach?id=' + encodeURIComponent(id) + '&download=csv">Baixar CSV</a><button data-queue="' + esc(id) + '">Disparo automático para esta busca</button></div><div id="leads-' + esc(id) + '"></div></div>';
     }).join("");
     app.openJobs.clear();
   }
@@ -547,6 +560,8 @@
       $("waLog").innerHTML = rows ? '<table style="width:100%;font-size:12px;border-collapse:collapse"><tr><th align="left">Quando</th><th align="left">Lugar</th><th align="left">O que aconteceu</th></tr>' + rows + "</table>" : "Nenhum envio ainda.";
       $("waSentToday").textContent = w.count + "/" + w.dailyLimit;
       $("waReplies").textContent = (w.recent || []).filter(r => r.result === "resposta_auto").length;
+      $("waQueue").textContent = w.queue || 0;
+      $("waQueueInfo").textContent = w.queue ? "Disparo automático em andamento: próximos " + (w.queueNext || []).join(", ") + (w.paused ? ". PAUSADO." : ". Envia um por vez no horário, respeitando o limite do dia.") : "Fila vazia. Para disparar, abra uma busca e clique em \"Disparo automático para esta busca\".";
       $("waHot").textContent = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
       renderAuto(w);
       if (was !== app.wa.ready) renderAllOpenLeads();
@@ -600,6 +615,15 @@
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
   $("waRefresh").addEventListener("click", waRefresh);
+  $("waQueueClear").addEventListener("click", async () => {
+    if (!confirm("Tirar todos os lugares da fila do disparo automático? Nada que já foi enviado é desfeito.")) return;
+    try { await postJson("/api/whatsapp", { action: "queue-clear" }); await waRefresh(); } catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }
+  });
+  // Com o painel aberto, a fila anda a cada minuto (além do agendador no servidor).
+  setInterval(async () => {
+    if (!app.wa || !app.wa.queue) return;
+    try { const r = await fetch("/api/dispatch", { method: "POST" }).then(x => x.json()); if (r.sent) waRefresh(); } catch {}
+  }, 60000);
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }

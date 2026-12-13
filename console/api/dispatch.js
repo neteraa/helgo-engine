@@ -1,0 +1,59 @@
+// Disparo automático: a cada chamada envia no máximo UM lugar da fila,
+// respeitando pausa, horário, limite do dia e intervalo entre envios.
+// Pode ser chamado por um agendador (cron) ou pelo painel aberto. Não precisa
+// de login: só avança uma fila que alguém aprovou, dentro dos limites.
+const store = require("../lib/store.js");
+const evo = require("../lib/evolution.js");
+const sender = require("../lib/sender.js");
+const dispatch = require("../lib/dispatch.js");
+const messages = require("../lib/messages.js");
+const shared = require("../shared.js");
+const { fetchSiteSummary } = require("../lib/site.js");
+
+async function messageFor(lead) {
+  const terms = shared.cleanTerms((await store.getTerms()) || {});
+  if (!messages.aiConfigured()) return messages.templateMessages(lead, terms).whatsapp;
+  const website = shared.safeUrl(lead.website);
+  const igOnly = website && /instagram\.com|facebook\.com|wa\.me|whatsapp\.com/i.test(website);
+  const site = website && !igOnly ? await fetchSiteSummary(website) : null;
+  try { return (await messages.generateWithClaude(lead, terms, site)).whatsapp; }
+  catch { return messages.templateMessages(lead, terms).whatsapp; }
+}
+
+async function tick() {
+  if (!evo.config() || !store.isConfigured()) return { skipped: "não configurado" };
+  const cfg = sender.settings();
+  const now = new Date();
+  const st = await store.wa.state(sender.today(now));
+  if (st.paused) return { skipped: "pausado" };
+  const h = sender.hourNow(now);
+  if (h < cfg.startHour || h >= cfg.endHour) return { skipped: "fora do horário" };
+  if (st.count >= cfg.dailyLimit) return { skipped: "limite do dia" };
+  if (st.nextAt > now.getTime()) return { skipped: "aguardando intervalo", seconds: Math.ceil((st.nextAt - now.getTime()) / 1000) };
+  if (!(await store.wa.queueLen())) return { skipped: "fila vazia" };
+  const terms = await store.getTerms();
+  if (!terms || !terms.confirmed) return { skipped: "condições da permuta não confirmadas" };
+  if ((await evo.connectionState()) !== "open") return { skipped: "chip desconectado" };
+
+  // Pula quem não dá para enviar (já contatado, sem WhatsApp...) e tenta o próximo.
+  for (let tries = 0; tries < 5; tries++) {
+    const it = await store.wa.queuePop();
+    if (!it) return { skipped: "fila vazia" };
+    const out = await dispatch.sendToLead({ key: it.key, lead: it.lead, text: () => messageFor(it.lead), cfg });
+    if (out.status === 200) return { sent: it.lead && (it.lead.name || it.lead.title), audio: out.body.audio };
+    if (out.status === 429) { await store.wa.queuePushFront(it); return { skipped: "envio em andamento" }; }
+    if (out.status === 409 && /Aguarde|Limite|horário|pausados|chip/.test(out.body.error)) { await store.wa.queuePushFront(it); return { skipped: out.body.error }; }
+    await store.wa.log({ at: now.toISOString(), key: it.key, name: (it.lead && (it.lead.name || it.lead.title)) || "", result: "pulado", detail: out.body.error });
+  }
+  return { skipped: "vários lugares pulados" };
+}
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    return res.status(200).json(await tick());
+  } catch (e) {
+    return res.status(200).json({ error: e.message });
+  }
+};
+module.exports.tick = tick;
