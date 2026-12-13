@@ -67,6 +67,68 @@ async function notifyTeam(conv, status) {
   try { const id = await evo.sendText(to, text, 1000); await store.wa.markOurs(id); } catch {}
 }
 
+// Pede a resposta à IA, envia e atualiza a conversa (usado no webhook e no "responder agora").
+async function replyWithAI(key, conv, msg) {
+    const terms = shared.cleanTerms((await store.getTerms()) || {});
+    let out;
+    try {
+      out = await agent.decide(conv, terms);
+    } catch (e) {
+      conv.status = "precisa_humano"; conv.auto = false; conv.pending = true;
+      conv.proximo = "A IA falhou (" + e.message + "). Responda pelo celular.";
+      await store.wa.setConv(key, conv);
+      await updateContact(key, conv, "respondeu");
+      return "erro da IA";
+    }
+    conv.resumo = String(out.resumo || "").slice(0, 300);
+    if (out.decisor) conv.decisor = String(out.decisor).slice(0, 200);
+    if (Array.isArray(out.indicacoes) && out.indicacoes.length) conv.indicacoes = [...new Set((conv.indicacoes || []).concat(out.indicacoes.map(x => String(x).slice(0, 120))))].slice(0, 10);
+    if (["quente", "morno", "frio"].includes(out.temperatura)) conv.temperatura = out.temperatura;
+    conv.proximo = String(out.proximo_passo || "").slice(0, 300);
+    conv.status = out.status;
+    conv.pending = ["precisa_humano", "interessado", "pronto_para_fechar"].includes(out.status);
+    let replyKind = "";
+    if (out.enviar && out.resposta) {
+      const delay = 3000 + Math.floor(Math.random() * 5000);
+      const to = conv.number || msg.number;
+      // Hotel mandou áudio: responde em áudio com a voz clonada (WA_REPLY_AUDIO=off desliga).
+      const wantAudio = msg.transcribed && voice.configured() && process.env.WA_REPLY_AUDIO !== "off";
+      let id = "";
+      if (wantAudio) {
+        try { id = await evo.sendAudio(to, await voice.speak(out.resposta), delay); replyKind = "áudio"; }
+        catch (e) { id = ""; }
+      }
+      if (!id) { id = await evo.sendText(to, out.resposta, delay); replyKind = "texto"; }
+      await store.wa.markOurs(id);
+      conv.messages.push({ from: "nos", text: (replyKind === "áudio" ? "(áudio) " : "") + out.resposta, at: new Date().toISOString(), auto: true });
+      conv.replies = (conv.replies || 0) + 1;
+    }
+    // Hotel pediu outro horário: agenda a retomada.
+    if (out.status === "retomar_depois") {
+      const ts = agent.parseLocal(out.retomar_em);
+      const text = String(out.mensagem_retomada || "").trim().slice(0, 800);
+      if (ts && text) {
+        await store.wa.addFollowup(ts, { key, number: conv.number || msg.number, name: conv.name, text });
+        conv.followAt = ts;
+        conv.proximo = "Retomada automática agendada para " + new Date(ts).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ".";
+      } else {
+        out.status = "precisa_humano";
+        conv.status = "precisa_humano";
+        conv.proximo = "O hotel pediu outro horário; confira e responda no horário certo.";
+      }
+    }
+    // Depois de fechado, interesse sem condições, recusa ou pedido para parar, a IA sai da conversa.
+    if (!["conversando", "retomar_depois", "interessado"].includes(out.status)) conv.auto = false;
+    if ((out.status === "pronto_para_fechar" || out.status === "precisa_humano") && !conv.notified) {
+      conv.alert = true; conv.notified = true;
+      await notifyTeam(conv, out.status);
+    }
+    await store.wa.setConv(key, conv);
+    await updateContact(key, conv, agent.contactState(out.status));
+    await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: out.enviar ? "resposta_auto" : "lida", detail: out.status + (replyKind ? " · " + replyKind : "") });
+    return "respondida: " + out.status;
+}
+
 async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
   if (notifyNumber() && msg.number === notifyNumber()) return "número da equipe";
@@ -152,63 +214,7 @@ async function handle(msg) {
       return "sem resposta automática: " + why;
     }
 
-    const terms = shared.cleanTerms((await store.getTerms()) || {});
-    let out;
-    try {
-      out = await agent.decide(conv, terms);
-    } catch (e) {
-      conv.status = "precisa_humano"; conv.auto = false; conv.pending = true;
-      conv.proximo = "A IA falhou (" + e.message + "). Responda pelo celular.";
-      await store.wa.setConv(key, conv);
-      await updateContact(key, conv, "respondeu");
-      return "erro da IA";
-    }
-    conv.resumo = String(out.resumo || "").slice(0, 300);
-    if (out.decisor) conv.decisor = String(out.decisor).slice(0, 200);
-    if (["quente", "morno", "frio"].includes(out.temperatura)) conv.temperatura = out.temperatura;
-    conv.proximo = String(out.proximo_passo || "").slice(0, 300);
-    conv.status = out.status;
-    conv.pending = ["precisa_humano", "interessado", "pronto_para_fechar"].includes(out.status);
-    let replyKind = "";
-    if (out.enviar && out.resposta) {
-      const delay = 3000 + Math.floor(Math.random() * 5000);
-      const to = conv.number || msg.number;
-      // Hotel mandou áudio: responde em áudio com a voz clonada (WA_REPLY_AUDIO=off desliga).
-      const wantAudio = msg.transcribed && voice.configured() && process.env.WA_REPLY_AUDIO !== "off";
-      let id = "";
-      if (wantAudio) {
-        try { id = await evo.sendAudio(to, await voice.speak(out.resposta), delay); replyKind = "áudio"; }
-        catch (e) { id = ""; }
-      }
-      if (!id) { id = await evo.sendText(to, out.resposta, delay); replyKind = "texto"; }
-      await store.wa.markOurs(id);
-      conv.messages.push({ from: "nos", text: (replyKind === "áudio" ? "(áudio) " : "") + out.resposta, at: new Date().toISOString(), auto: true });
-      conv.replies = (conv.replies || 0) + 1;
-    }
-    // Hotel pediu outro horário: agenda a retomada.
-    if (out.status === "retomar_depois") {
-      const ts = agent.parseLocal(out.retomar_em);
-      const text = String(out.mensagem_retomada || "").trim().slice(0, 800);
-      if (ts && text) {
-        await store.wa.addFollowup(ts, { key, number: conv.number || msg.number, name: conv.name, text });
-        conv.followAt = ts;
-        conv.proximo = "Retomada automática agendada para " + new Date(ts).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ".";
-      } else {
-        out.status = "precisa_humano";
-        conv.status = "precisa_humano";
-        conv.proximo = "O hotel pediu outro horário; confira e responda no horário certo.";
-      }
-    }
-    // Depois de fechado, interesse sem condições, recusa ou pedido para parar, a IA sai da conversa.
-    if (!["conversando", "retomar_depois"].includes(out.status)) conv.auto = false;
-    if ((out.status === "pronto_para_fechar" || out.status === "precisa_humano") && !conv.notified) {
-      conv.alert = true; conv.notified = true;
-      await notifyTeam(conv, out.status);
-    }
-    await store.wa.setConv(key, conv);
-    await updateContact(key, conv, agent.contactState(out.status));
-    await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: out.enviar ? "resposta_auto" : "lida", detail: out.status + (replyKind ? " · " + replyKind : "") });
-    return "respondida: " + out.status;
+    return await replyWithAI(key, conv, msg);
   } finally {
     if (locked) await store.wa.unlockConv(key);
   }
@@ -233,3 +239,4 @@ module.exports = async (req, res) => {
 };
 
 module.exports.extract = extract;
+module.exports.replyWithAI = replyWithAI;

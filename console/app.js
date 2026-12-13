@@ -656,7 +656,8 @@
         (c.temperatura ? '<div class="muted">Chance de fechar: ' + ({ quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[c.temperatura] || c.temperatura) + "</div>" : "") +
         (c.decisor ? '<div class="muted"><b>Quem decide:</b> ' + esc(c.decisor) + "</div>" : "") +
         (showNext && c.proximo ? '<div class="warn">' + esc(c.proximo) + "</div>" : "") +
-        "<details><summary>ver mensagens</summary>" + last + '<div class="actions"><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></details></div>";
+        (c.indicacoes && c.indicacoes.length ? '<div class="ok">Indicou: ' + c.indicacoes.map(esc).join(", ") + "</div>" : "") +
+        "<details><summary>ver mensagens</summary>" + last + '<div class="actions"><button data-conv-reply="' + esc(c.key) + '">Responder agora com IA</button><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></details></div>";
     };
     const hot = convs.filter(c => ["pronto_para_fechar", "interessado", "precisa_humano"].includes(c.status));
     renderBigAlert(convs.filter(c => c.alert));
@@ -677,6 +678,13 @@
     } catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
   $("waPanel").addEventListener("click", async ev => {
+    const rb = ev.target.closest("button[data-conv-reply]");
+    if (rb) {
+      rb.disabled = true; rb.textContent = "Respondendo…";
+      try { await postJson("/api/whatsapp", { action: "conv-reply", key: rb.dataset.convReply }); await waRefresh(); }
+      catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); rb.disabled = false; rb.textContent = "Responder agora com IA"; }
+      return;
+    }
     const b = ev.target.closest("button[data-conv-auto]");
     if (!b) return;
     try { await postJson("/api/whatsapp", { action: "conv-auto", key: b.dataset.convAuto, on: b.dataset.on === "1" }); await waRefresh(); }

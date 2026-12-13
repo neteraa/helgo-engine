@@ -42,7 +42,7 @@ module.exports = async (req, res) => {
       try { usageData = await store.getUsage(); } catch {}
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -110,6 +110,17 @@ module.exports = async (req, res) => {
     if (body.action === "queue-clear") {
       await store.wa.queueClear();
       return res.status(200).json({ queue: 0 });
+    }
+    if (body.action === "conv-reply") {
+      const key = String(body.key || "").slice(0, 300);
+      const conv = key && await store.wa.getConv(key);
+      if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
+      if (!(await store.wa.lockConv(key, 55))) return res.status(429).json({ error: "Essa conversa já está sendo respondida." });
+      try {
+        conv.auto = true; conv.alert = false;
+        const result = await require("./webhook.js").replyWithAI(key, conv, { number: conv.number, transcribed: false });
+        return res.status(200).json({ ok: true, result });
+      } finally { await store.wa.unlockConv(key); }
     }
     if (body.action === "conv-ack") {
       const key = String(body.key || "").slice(0, 300);

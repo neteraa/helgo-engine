@@ -360,7 +360,7 @@ test("atendimento automático: responde só quem contatamos, passa para a pessoa
     aiCalls.push(body);
     const last = body.messages[body.messages.length - 1].content;
     const out = /topamos/i.test(last)
-      ? { enviar: true, resposta: "Que ótimo! Vou confirmar as datas com vocês pessoalmente.", status: "interessado", resumo: "Hotel topou", proximo_passo: "Combinar datas" }
+      ? { enviar: true, resposta: "Que ótimo! Vou confirmar as datas com vocês pessoalmente.", status: "pronto_para_fechar", resumo: "Hotel topou", proximo_passo: "Combinar datas" }
       : { enviar: true, resposta: "Funciona assim: hospedagem em troca de conteúdo.", status: "conversando", resumo: "Hotel quer saber como funciona", proximo_passo: "Aguardar" };
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(out) }], usage: { input_tokens: 1, output_tokens: 1 } }));
@@ -413,7 +413,7 @@ test("atendimento automático: responde só quem contatamos, passa para a pessoa
       sent.pop();
 
       res = mockRes(); await hook(incoming("IN2", "Topamos! Quando vocês querem vir?"), res);
-      assert.match(res.body.results[0], /interessado/);
+      assert.match(res.body.results[0], /pronto_para_fechar/);
       assert.equal(sent.length, 3);
       assert.equal((await store.getContact("k1")).state, "interessado");
 
@@ -426,7 +426,7 @@ test("atendimento automático: responde só quem contatamos, passa para a pessoa
 
       res = mockRes(); await wa(mockReq({ cookie }), res);
       const conv = res.body.convs.find(c => c.key === "k1");
-      assert.equal(conv.status, "interessado");
+      assert.equal(conv.status, "pronto_para_fechar");
       assert.equal(conv.auto, false);
     });
   } finally {
