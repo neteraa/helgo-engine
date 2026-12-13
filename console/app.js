@@ -54,7 +54,7 @@
   function showLogin(msg) {
     $("login").style.display = "flex";
     $("loginError").textContent = msg && !/Faça login/.test(msg) ? msg : "";
-    $("password").focus();
+    ($("username").value ? $("password") : $("username")).focus();
   }
 
   $("loginForm").addEventListener("submit", async ev => {
@@ -62,7 +62,7 @@
     $("loginBtn").disabled = true;
     $("loginError").textContent = "";
     try {
-      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("password").value }) });
+      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: $("username").value, password: $("password").value }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Não foi possível entrar.");
       $("password").value = "";
@@ -150,7 +150,7 @@
   function renderTermsStatus() {
     const ready = termsReady();
     $("termsStatus").textContent = ready ? "confirmadas" : "não confirmadas";
-    $("termsStatus").style.background = ready ? "#0c3027" : "#3a2f14";
+    $("termsStatus").style.background = ready ? "#e7f6ef" : "#fef3c7"; $("termsStatus").style.color = ready ? "#0b7d57" : "#b45309";
     const missing = S.missingTerms(app.terms || {});
     $("termsMissing").textContent = missing.length ? "Ainda não definido (as mensagens não vão citar): " + missing.join(", ") + "." : "";
     if (ready) $("termsDetails").open = false;
@@ -471,9 +471,9 @@
   async function health() {
     try {
       const h = await api("/api/mapreach?health=1");
-      $("health").textContent = h.online ? "MOTOR ONLINE" : "MOTOR INDISPONÍVEL";
+      $("health").textContent = h.online ? "Motor de busca online" : "Motor de busca indisponível"; $("health").classList.toggle("off", !h.online);
     } catch {
-      $("health").textContent = "MOTOR OFFLINE";
+      $("health").textContent = "Motor de busca offline"; $("health").classList.add("off");
     }
   }
 
@@ -746,6 +746,9 @@
   function showTab(name) {
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
     document.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
+    const titles = { whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
+    const t = titles[name] || ["", ""];
+    $("pageTitle").textContent = t[0]; $("pageSub").textContent = t[1];
     try { localStorage.setItem("hp_tab", name); } catch {}
     if (name === "lugares") loadPlaces(false);
   }

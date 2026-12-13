@@ -20,9 +20,11 @@ module.exports = async (req, res) => {
     return res.status(429).json({ error: "Muitas tentativas. Espere 15 minutos." });
   }
   const body = readJsonBody(req) || {};
-  if (!auth.passwordMatches(body.password)) {
+  const okUser = auth.userMatches(body.username);
+  const okPass = auth.passwordMatches(body.password);
+  if (!okUser || !okPass) {
     await new Promise(r => setTimeout(r, 500));
-    return res.status(401).json({ error: "Senha incorreta." });
+    return res.status(401).json({ error: "Usuário ou senha incorretos." });
   }
   res.setHeader("Set-Cookie", auth.sessionCookie(auth.createSession()));
   return res.status(200).json({ ok: true });

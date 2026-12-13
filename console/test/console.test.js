@@ -74,6 +74,8 @@ test("sessão assinada, expira e não aceita adulteração", async () => {
     assert.equal(auth.verifySession(t, Date.now() + 13 * 3600 * 1000), false);
     assert.ok(auth.passwordMatches("senha-forte-123"));
     assert.equal(auth.passwordMatches("errada"), false);
+    assert.ok(auth.userMatches(" Helgo "));
+    assert.equal(auth.userMatches("outro"), false);
   });
 });
 
@@ -121,7 +123,7 @@ test("login certo grava cookie seguro, errado não", async () => {
   await withEnv({ PROSPECTOR_PASSWORD: "senha-forte-123", KV_REST_API_URL: undefined, UPSTASH_REDIS_REST_URL: undefined }, async () => {
     const handler = require("../api/login.js");
     let res = mockRes();
-    await handler(mockReq({ method: "POST", body: { password: "senha-forte-123" } }), res);
+    await handler(mockReq({ method: "POST", body: { username: "Helgo", password: "senha-forte-123" } }), res);
     assert.equal(res.statusCode, 200);
     assert.match(res.headers["set-cookie"], /HttpOnly; Secure; SameSite=Strict/);
     res = mockRes();

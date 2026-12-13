@@ -49,6 +49,17 @@ function passwordMatches(candidate) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// Usuário do painel: PROSPECTOR_USER na Vercel (padrão "helgo"). Não diferencia maiúsculas.
+function panelUser() {
+  return String(process.env.PROSPECTOR_USER || "helgo").trim().toLowerCase();
+}
+
+function userMatches(candidate) {
+  const a = crypto.createHash("sha256").update(String(candidate || "").trim().toLowerCase()).digest();
+  const b = crypto.createHash("sha256").update(panelUser()).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 function readCookie(req, name) {
   const header = (req.headers && req.headers.cookie) || "";
   for (const part of header.split(";")) {
@@ -102,6 +113,6 @@ function sameOrigin(req) {
 }
 
 module.exports = {
-  COOKIE, createSession, verifySession, passwordMatches, sessionCookie, clearCookie,
+  COOKIE, createSession, verifySession, passwordMatches, userMatches, sessionCookie, clearCookie,
   isConfigured, isAuthenticated, requireAuth, sameOrigin, readCookie
 };
