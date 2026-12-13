@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Helgo Prospector</title>
+<style>
+:root{color-scheme:dark;--bg:#07111e;--panel:#101d2d;--line:#26384c;--muted:#9baec1;--text:#f2f6fa;--green:#28d18a;--blue:#59a7ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 85% 0,#15324a 0,transparent 35%),var(--bg);color:var(--text);font:15px Inter,system-ui,Arial,sans-serif}
+header{padding:22px max(20px,calc((100vw - 1180px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#091522dd}
+.brand{font-size:12px;letter-spacing:.24em;color:var(--green);font-weight:900}.sub,.muted{color:var(--muted);font-size:12px;line-height:1.5}.status{border:1px solid #216e55;background:#0c3027;color:#8df0c1;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800}
+main{max-width:1180px;margin:26px auto;padding:0 20px 60px}.hero{margin:10px 0 22px}.hero h1{font-size:clamp(27px,4vw,40px);margin:0 0 8px}.hero p{color:var(--muted);margin:0}
+.grid{display:grid;grid-template-columns:minmax(270px,.8fr) minmax(0,1.5fr);gap:16px}.panel{background:linear-gradient(145deg,#142438,#0d1928);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 18px 55px #0003}.panel h2{font-size:17px;margin:0 0 16px}
+label{display:block;font-size:12px;color:#c1d0df;font-weight:700;margin:14px 0 7px}input,select{width:100%;border:1px solid #344a61;background:#091522;color:var(--text);padding:12px;border-radius:10px;font:inherit}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{border:0;border-radius:10px;padding:13px;background:linear-gradient(90deg,#19b879,#28d18a);color:#042218;font-weight:900;cursor:pointer;margin-top:17px;width:100%}.btn:disabled{opacity:.55}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0 16px}.metric{background:#091522;border:1px solid var(--line);border-radius:12px;padding:12px}.metric b{display:block;font-size:23px}.metric span{font-size:10px;color:var(--muted)}
+.job{border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0;background:#0b1725}.jobtop{display:flex;justify-content:space-between;gap:10px;align-items:center}.pill{font-size:11px;padding:5px 8px;border-radius:999px;background:#24354a;color:#c6d8e8}.lead{padding:13px 0;border-top:1px solid var(--line)}.lead strong{display:block;margin-bottom:4px}.lead a{color:#86c4ff;text-decoration:none}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.actions button,.actions a,.lead-actions a{background:#182c42;color:#dbe8f4;border:1px solid #36506a;border-radius:8px;padding:8px 11px;font-size:12px;text-decoration:none;cursor:pointer}.lead-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.lead-actions a.wa{border-color:#1b7655;color:#8df0c1}.lead-actions a.ig{border-color:#874a82;color:#f1b7e8}.empty{color:var(--muted);padding:24px 0;text-align:center}.error{color:#ff9a9a;margin-top:10px;font-size:13px}.foot{color:#6f8498;font-size:11px;margin-top:16px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}@media(max-width:420px){.two{grid-template-columns:1fr}}
+</style></head><body>
+<header><div><div class="brand">HELGO / PROSPECTOR</div><div class="sub">Prospecção comercial em nuvem</div></div><div class="status" id="health">CONECTANDO…</div></header>
+<main><section class="hero"><h1>Encontre clientes. Sem trabalho manual.</h1><p>Pesquise empresas por segmento e cidade. Veja telefone, WhatsApp, Instagram, site e e-mail quando esses dados públicos estiverem disponíveis.</p></section>
+<div class="grid"><section class="panel"><h2>Nova prospecção</h2><form id="form">
+<label for="keyword">Segmento / palavra-chave</label><input id="keyword" value="hotéis" placeholder="Ex.: dentistas, restaurantes, mercados" required>
+<label for="city">Cidade</label><input id="city" value="Itapeva, SP, Brasil" required>
+<div class="two"><div><label for="radius">Raio da busca</label><select id="radius"><option value="5">5 km</option><option value="10">10 km</option><option value="25" selected>25 km</option><option value="50">50 km</option></select></div><div><label for="duration">Tempo máximo</label><select id="duration"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">60 minutos</option></select></div></div>
+<button class="btn" id="start">INICIAR PROSPECÇÃO</button><div class="muted">A busca roda no servidor e o progresso fica salvo para consulta e retomada.</div><div class="error" id="error"></div></form></section>
+<section class="panel"><h2>Carteira de prospecção</h2><div class="metrics"><div class="metric"><b id="total">0</b><span>EMPRESAS</span></div><div class="metric"><b id="phones">0</b><span>COM TELEFONE</span></div><div class="metric"><b id="emails">0</b><span>COM E-MAIL</span></div></div><div id="jobs" class="empty">Carregando campanhas…</div><div class="foot">Contatos e perfis são exibidos quando encontrados em fontes públicas. Confirme os dados antes de iniciar contato comercial.</div></section></div></main>
+<script>
+const $=id=>document.getElementById(id);let active=new Set();
+async function api(url,options){const r=await fetch(url,options);const d=await r.json().catch(()=>({error:"Resposta inválida"}));if(!r.ok)throw new Error(d.error||"Falha na solicitação");return d}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function status(s){return ({pending:"Na fila",running:"Coletando",paused:"Pausada — pode retomar",completed:"Concluída",interrupted:"Interrompida",cancelled:"Cancelada",failed:"Falhou"})[s]||s||"—"}
+function digits(s){return String(s||"").replace(/\D/g,"")}
+function profileInstagram(x){
+ const candidates=[...(x.socials||[]),x.website||""].filter(Boolean);
+ for(const raw of candidates){try{const u=new URL(raw);if(!/instagram\.com$/i.test(u.hostname.replace(/^www\./,"")))continue;const p=u.pathname.split("/").filter(Boolean);if(p.length&& !["p","reel","reels","stories","accounts","explore"].includes(p[0].toLowerCase()))return "https://www.instagram.com/"+p[0]+"/"}catch{}}
+ return "";
+}
+function whatsappUrl(x){
+ const socials=x.socials||[];const direct=socials.find(s=>/wa\.me\/|api\.whatsapp\.com\/send|whatsapp\.com\/message/i.test(s));
+ if(direct)return direct;
+ const n=digits(x.phone);return n?"https://wa.me/"+(n.startsWith("55")?n:"55"+n):"";
+}
+function leadCard(x){
+ const name=x.name||x.title||"Empresa";const phone=x.phone||"";const wa=whatsappUrl(x);const ig=profileInstagram(x);
+ const emails=Array.isArray(x.emails)?x.emails:[];
+ const links=[];
+ if(phone)links.push('<a href="tel:'+esc(digits(phone))+'">Ligar: '+esc(phone)+'</a>');
+ if(wa)links.push('<a class="wa" href="'+esc(wa)+'" target="_blank" rel="noopener">WhatsApp</a>');
+ if(ig)links.push('<a class="ig" href="'+esc(ig)+'" target="_blank" rel="noopener">Instagram</a>');
+ if(x.website&&!ig)links.push('<a href="'+esc(x.website)+'" target="_blank" rel="noopener">Site</a>');
+ if(x.mapsUrl)links.push('<a href="'+esc(x.mapsUrl)+'" target="_blank" rel="noopener">Mapa</a>');
+ return '<div class="lead"><strong>'+esc(name)+'</strong><div class="muted">'+esc(x.category||"")+' · '+esc(x.address||"")+'</div><div class="muted">'+(emails.length?'E-mail: '+emails.map(esc).join(", "):"Sem e-mail encontrado")+'</div><div class="lead-actions">'+links.join("")+'</div></div>';
+}
+function renderJobs(items){
+ const root=$("jobs");if(!items.length){root.className="empty";root.textContent="Nenhuma prospecção ainda. Faça sua primeira busca.";return}
+ root.className="";root.innerHTML=items.map(j=>{const s=j.summary||{};return '<div class="job"><div class="jobtop"><strong>'+esc(j.name||j.id)+'</strong><span class="pill">'+esc(status(j.status))+'</span></div><small class="muted">'+esc(j.id)+' · '+Number(s.tiles_done||0)+'/'+Number(s.tiles_total||0)+' áreas</small><div class="actions"><button data-open="'+esc(j.id)+'">Ver contatos</button>'+(j.status==="paused"||j.status==="interrupted"?'<button data-resume="'+esc(j.id)+'">Retomar busca</button>':"")+'<a href="/api/mapreach?id='+encodeURIComponent(j.id)+'&download=csv">Baixar CSV</a></div><div id="leads-'+esc(j.id)+'"></div></div>'}).join("");
+ root.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>loadLeads(b.dataset.open));root.querySelectorAll("[data-resume]").forEach(b=>b.onclick=()=>action("resume",b.dataset.resume));
+}
+async function health(){try{const h=await api("/api/mapreach?health=1");$("health").textContent=h.online?"MOTOR ONLINE · RAILWAY":"MOTOR INDISPONÍVEL"}catch{$("health").textContent="MOTOR OFFLINE"}}
+async function refresh(){try{const data=await api("/api/mapreach");const arr=Array.isArray(data)?data:(data.jobs||[]);renderJobs(arr);let p=0,e=0,n=0;for(const j of arr){const s=j.summary||{};n+=Number(s.places||0);p+=Number(s.with_phone||0);e+=Number(s.with_email||0);if(j.status==="running"||j.status==="pending")active.add(j.id);else active.delete(j.id)}$("total").textContent=n;$("phones").textContent=p;$("emails").textContent=e;for(const id of active)poll(id)}catch(err){$("jobs").textContent=err.message;$("jobs").className="error"}}
+async function poll(id){try{const j=await api("/api/mapreach?id="+encodeURIComponent(id));if(j.status==="running"||j.status==="pending")setTimeout(()=>poll(id),5000);else{active.delete(id);await refresh()}}catch{}}
+async function action(action,id){try{await api("/api/mapreach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,id})});await refresh()}catch(e){$("error").textContent=e.message}}
+async function loadLeads(id){const box=$("leads-"+id);if(!box)return;box.innerHTML='<div class="muted">Carregando contatos…</div>';try{const data=await api("/api/mapreach?id="+encodeURIComponent(id)+"&download=json");const arr=Array.isArray(data)?data:(data.leads||data.results||[]);box.innerHTML=arr.map(leadCard).join("")||'<div class="muted">Nenhum contato disponível nesta campanha.</div>'}catch(e){box.textContent=e.message}}
+$("form").addEventListener("submit",async ev=>{ev.preventDefault();$("error").textContent="";$("start").disabled=true;$("start").textContent="INICIANDO…";try{const j=await api("/api/mapreach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"start",keyword:$("keyword").value,city:$("city").value,radius_km:Number($("radius").value),max_minutes:Number($("duration").value)})});$("error").textContent="Campanha criada: "+j.id;active.add(j.id);await refresh();poll(j.id)}catch(e){$("error").textContent=e.message}finally{$("start").disabled=false;$("start").textContent="INICIAR PROSPECÇÃO"}});
+health();refresh();setInterval(()=>{health();refresh()},15000);
+</script></body></html>
