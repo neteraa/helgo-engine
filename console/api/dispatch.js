@@ -29,6 +29,20 @@ async function tick() {
   const h = sender.hourNow(now);
   if (h < cfg.startHour || h >= cfg.endHour) return { skipped: "fora do horário" };
   if (st.count >= cfg.dailyLimit) return { skipped: "limite do dia" };
+  // Retomadas agendadas saem no horário que o hotel pediu (antes da fila).
+  const fu = await store.wa.dueFollowup(now.getTime());
+  if (fu) {
+    const conv = await store.wa.getConv(fu.key);
+    if (conv && conv.auto !== false && (await evo.connectionState()) === "open") {
+      const id = await evo.sendText(fu.number, fu.text, 3000);
+      await store.wa.markOurs(id);
+      conv.messages.push({ from: "nos", text: fu.text, at: now.toISOString(), auto: true });
+      conv.status = "conversando"; conv.followAt = 0; conv.updatedAt = now.toISOString();
+      await store.wa.setConv(fu.key, conv);
+      await store.wa.log({ at: now.toISOString(), key: fu.key, name: fu.name, number: fu.number, result: "retomada", detail: "no horário que o hotel pediu" });
+      return { followup: fu.name };
+    }
+  }
   if (st.nextAt > now.getTime()) return { skipped: "aguardando intervalo", seconds: Math.ceil((st.nextAt - now.getTime()) / 1000) };
   if (!(await store.wa.queueLen())) return { skipped: "fila vazia" };
   const terms = await store.getTerms();

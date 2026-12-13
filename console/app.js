@@ -573,7 +573,7 @@
       const ni = w.nextInfo || { text: "" };
       $("waQueueInfo").innerHTML = w.queue ? "<b>" + esc(ni.text.charAt(0).toUpperCase() + ni.text.slice(1)) + ".</b> Sai um por vez, das " + w.startHour + "h às " + w.endHour + "h, até " + w.dailyLimit + " por dia." : "Fila vazia. Para disparar, vá na aba Lugares, filtre e clique em \"Disparo automático para os lugares filtrados\".";
       $("waQueueList").innerHTML = (w.queueNext || []).map(n => "<li>" + esc(n) + "</li>").join("") + (w.queue > (w.queueNext || []).length ? '<li class="muted">e mais ' + (w.queue - w.queueNext.length) + "…</li>" : "");
-      const hotN = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
+      const hotN = (w.convs || []).filter(c => ["fechado", "interessado", "precisa_humano"].includes(c.status)).length;
       $("statusBar").innerHTML =
         '<span class="' + (w.state === "open" ? "good" : "bad") + '">Chip: <b>' + (w.state === "open" ? "conectado" : "desconectado") + "</b></span>" +
         "<span>Hoje: <b>" + w.count + "/" + w.dailyLimit + "</b> enviados</span>" +
@@ -583,7 +583,7 @@
         (hotN ? '<span class="hot">Precisam de você: <b>' + hotN + "</b></span>" : "");
       renderCost(w);
       if (places.list.length) renderPlaces();
-      const hot = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
+      const hot = (w.convs || []).filter(c => ["fechado", "interessado", "precisa_humano"].includes(c.status)).length;
       $("tabHot").hidden = !hot; $("tabHot").textContent = hot;
       $("waHot").textContent = (w.convs || []).filter(c => c.status === "interessado" || c.status === "precisa_humano").length;
       renderAuto(w);
@@ -611,7 +611,7 @@
     if (sb && !sb.querySelector(".cost")) sb.insertAdjacentHTML("beforeend", '<span class="cost">IA no mês: <b>' + fmt(usd) + "</b> de " + fmt(budget) + "</span>");
   }
 
-  const CONV_STATUS = { atendente_automatico: "robô do hotel", aguardando: "aguardando resposta", conversando: "conversando", interessado: "INTERESSADO", precisa_humano: "PRECISA DE VOCÊ", sem_interesse: "sem interesse", nao_contatar: "não contatar" };
+  const CONV_STATUS = { fechado: "FECHADO 🎉", retomar_depois: "retomar no horário", atendente_automatico: "robô do hotel", aguardando: "aguardando resposta", conversando: "conversando", interessado: "INTERESSADO", precisa_humano: "PRECISA DE VOCÊ", sem_interesse: "sem interesse", nao_contatar: "não contatar" };
   function renderAuto(w) {
     const on = w.auto && w.webhook;
     $("waAuto").textContent = on ? "Desligar respostas automáticas" : "Ligar respostas automáticas";
@@ -628,11 +628,12 @@
       const last = (c.last || []).map(m => '<div class="msgline"><b>' + (m.from === "hotel" ? "Hotel" : (m.auto ? "IA" : "Nós")) + ":</b> " + esc(m.text) + "</div>").join("");
       return '<div class="conv"><div class="top"><strong>' + esc(c.name || c.key) + (c.number ? ' <span class="muted">+' + esc(c.number) + "</span>" : "") + '</strong><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
         (c.resumo ? '<div class="muted">' + esc(c.resumo) + "</div>" : "") +
+        (c.status === "retomar_depois" && c.proximo ? '<div class="ok">' + esc(c.proximo) + "</div>" : "") +
         (showNext && c.proximo ? '<div class="warn">' + esc(c.proximo) + "</div>" : "") +
         "<details><summary>ver mensagens</summary>" + last + '<div class="actions"><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></details></div>";
     };
-    const hot = convs.filter(c => c.status === "interessado" || c.status === "precisa_humano");
-    const live = convs.filter(c => c.status === "conversando");
+    const hot = convs.filter(c => ["fechado", "interessado", "precisa_humano"].includes(c.status));
+    const live = convs.filter(c => c.status === "conversando" || c.status === "retomar_depois");
     const done = convs.filter(c => !hot.includes(c) && !live.includes(c));
     $("waHotList").innerHTML = hot.length ? hot.map(c => item(c, true)).join("") + '<div class="muted" style="margin-top:6px">Responda pelo WhatsApp do chip. Quando você responde, a IA sai da conversa.</div>' : '<div class="muted">Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.</div>';
     $("waConvs").innerHTML = live.length ? live.map(c => item(c, false)).join("") : '<div class="muted">Nenhuma conversa em andamento.</div>';

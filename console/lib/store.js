@@ -184,6 +184,22 @@ const wa = {
     await command(["DEL", PREFIX + "wa:queue"]);
     await command(["DEL", PREFIX + "wa:queued"]);
   },
+  // Retomadas agendadas (hotel pediu para falar em outro horário)
+  async addFollowup(ts, item) {
+    await command(["ZADD", PREFIX + "wa:follow", String(ts), JSON.stringify(item)]);
+  },
+  async dueFollowup(nowMs) {
+    const list = (await command(["ZRANGEBYSCORE", PREFIX + "wa:follow", "0", String(nowMs), "LIMIT", "0", "1"])) || [];
+    if (!list.length) return null;
+    const removed = Number(await command(["ZREM", PREFIX + "wa:follow", list[0]]));
+    return removed ? parse(list[0], null) : null;
+  },
+  async followups() {
+    const flat = (await command(["ZRANGE", PREFIX + "wa:follow", "0", "49", "WITHSCORES"])) || [];
+    const out = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) { const it = parse(flat[i], null); if (it) out.push({ ...it, at: Number(flat[i + 1]) }); }
+    return out;
+  },
   async recent(n) {
     return ((await command(["LRANGE", PREFIX + "wa:log", "0", String(n - 1)])) || []).map(x => parse(x, null)).filter(Boolean);
   }

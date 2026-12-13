@@ -138,6 +138,8 @@
     { id: "diarias", label: "Diárias pedidas", type: "text", placeholder: "Ex.: 2 diárias. Deixe vazio se ainda não definiu" },
     { id: "pessoas", label: "Pessoas na hospedagem", type: "text", placeholder: "Deixe vazio se ainda não definiu" },
     { id: "audiencia", label: "Números reais de audiência que podem ser citados", type: "textarea", placeholder: "Só números confirmados. Deixe vazio para não citar nenhum." },
+    { id: "agenda", label: "Datas ou períodos em que podemos nos hospedar (a IA usa para fechar)", type: "textarea", placeholder: "Ex.: janeiro e fevereiro, de domingo a quinta; ou qualquer fim de semana de março" },
+    { id: "precos", label: "Pacote pago: preços e o que inclui (vazio = a IA não fala de preço)", type: "textarea", placeholder: "Ex.: 1 Reels + 5 stories: R$ 800. Deixe vazio para a Aline responder pessoalmente." },
     { id: "sobre", label: "Sobre nós: tudo que a IA pode usar para responder dúvidas dos hotéis", type: "textarea", placeholder: "Quem somos, países que já visitamos, o que entregamos, como funciona a parceria..." },
     { id: "audio", label: "Texto do áudio com a voz clonada (use {hotel} para o nome do lugar; vazio = sem áudio)", type: "textarea", placeholder: "Ex.: Oi, tudo bem? Aqui é a Aline! A gente adoraria conhecer {hotel}..." },
     { id: "observacoes", label: "Outras orientações para as mensagens", type: "textarea", placeholder: "Ex.: tom mais leve, mencionar que somos da região" }

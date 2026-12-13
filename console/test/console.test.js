@@ -259,6 +259,9 @@ function fakeUpstash() {
       case "LTRIM": result = "OK"; break;
       case "LRANGE": result = (lists.get(k) || []).slice(Number(a[0]), Number(a[1]) + 1); break;
       case "ZADD": { const z = kv.get("z:" + k) || new Map(); z.set(a[1], Number(a[0])); kv.set("z:" + k, z); result = 1; break; }
+      case "ZRANGEBYSCORE": { const z = kv.get("z:" + k) || new Map(); result = [...z].filter(x => x[1] >= Number(a[0]) && x[1] <= Number(a[1])).sort((x, y) => x[1] - y[1]).map(x => x[0]); break; }
+      case "ZREM": { const z = kv.get("z:" + k) || new Map(); result = z.delete(a[0]) ? 1 : 0; break; }
+      case "ZRANGE": { const z = kv.get("z:" + k) || new Map(); result = [...z].sort((x, y) => x[1] - y[1]).flatMap(x => [x[0], String(x[1])]); break; }
       case "ZREVRANGE": { const z = kv.get("z:" + k) || new Map(); result = [...z].sort((x, y) => y[1] - x[1]).map(x => x[0]).slice(Number(a[0]), Number(a[1]) + 1); break; }
     }
     res.setHeader("content-type", "application/json");
@@ -716,4 +719,61 @@ test("custos: preço por modelo e registro por mês", async () => {
       assert.equal(u.today.tts_chars, 180);
     });
   } finally { kvServer.close(); }
+});
+
+test("retomada: hotel pede outro horário, a mensagem sai na hora marcada", async () => {
+  const agent = require("../lib/agent.js");
+  const now = Date.UTC(2026, 11, 13, 23, 0); // 20:00 em Brasília
+  assert.equal(agent.parseLocal("2026-12-14T08:30", now), Date.UTC(2026, 11, 14, 11, 30));
+  assert.equal(agent.parseLocal("2026-12-13T10:00", now), 0); // passado
+  assert.equal(agent.parseLocal("amanhã", now), 0);
+
+  const sent = [];
+  const evoServer = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/instance/connectionState/")) return res.end(JSON.stringify({ instance: { state: "open" } }));
+    if (req.url.startsWith("/chat/whatsappNumbers/")) return res.end(JSON.stringify([{ exists: true, jid: "551591234567@s.whatsapp.net" }]));
+    if (req.url.startsWith("/message/sendText/")) { sent.push(JSON.parse(raw)); return res.end(JSON.stringify({ key: { id: "F" + sent.length } })); }
+    res.statusCode = 404; res.end("{}");
+  });
+  const soon = new Date(Date.now() + 2 * 60000).toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 16).replace(" ", "T");
+  const aiServer = http.createServer(async (req, res) => {
+    for await (const _ of req) {}
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ enviar: true, resposta: "Combinado, falo com vocês nesse horário!", status: "retomar_depois", resumo: "Pediu contato das 8h às 12h", proximo_passo: "-", retomar_em: soon, mensagem_retomada: "Bom dia! Retomando nossa conversa sobre a permuta." }) }], usage: { input_tokens: 10, output_tokens: 10 } }));
+  });
+  const kvServer = fakeUpstash();
+  await Promise.all([evoServer, aiServer, kvServer].map(s => new Promise(r => s.listen(0, r))));
+  try {
+    await withEnv({
+      PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "k",
+      KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_REPLY_HOURS: "0-24",
+      ANTHROPIC_API_KEY: "sk", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port, ELEVENLABS_API_KEY: undefined
+    }, async () => {
+      for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js", "../api/webhook.js", "../api/dispatch.js"]) delete require.cache[require.resolve(m)];
+      const auth = require("../lib/auth.js");
+      const evo = require("../lib/evolution.js");
+      const store = require("../lib/store.js");
+      const wa = require("../api/whatsapp.js");
+      const hook = require("../api/webhook.js");
+      const disp = require("../api/dispatch.js");
+      await wa(mockReq({ method: "POST", cookie: "hp_session=" + auth.createSession(), body: { action: "test-send", number: "15991234567" } }), mockRes());
+      let res = mockRes();
+      await hook(mockReq({ method: "POST", query: { token: evo.webhookToken() }, body: { event: "messages.upsert", data: { key: { id: "H1", remoteJid: "551591234567@s.whatsapp.net", fromMe: false }, message: { conversation: "Pode chamar amanhã entre 8h e 12h" } } } }), res);
+      assert.match(res.body.results[0], /retomar_depois/);
+      const fus = await store.wa.followups();
+      assert.equal(fus.length, 1);
+      assert.equal(fus[0].text, "Bom dia! Retomando nossa conversa sobre a permuta.");
+      let r = await disp.tick();
+      assert.notEqual(r.followup, fus[0].name); // ainda não chegou a hora
+      // simula a hora chegando
+      await store.wa.addFollowup(Date.now() - 1000, fus[0]);
+      r = await disp.tick();
+      assert.ok(r.followup);
+      assert.equal(sent[sent.length - 1].text, "Bom dia! Retomando nossa conversa sobre a permuta.");
+    });
+  } finally {
+    evoServer.close(); aiServer.close(); kvServer.close();
+  }
 });
