@@ -143,6 +143,8 @@
     return out;
   }
 
+  function campaignNow() { const c = $("campaign"); return c && c.value === "ugc" ? "ugc" : "hotel"; }
+  const UGC_NOTE = "Campanha UGC da Aline: serviço pago de vídeos para anúncios e redes sociais, pacotes a partir de R$ 200. A IA lê o site de cada empresa para escolher o ângulo; o áudio e a assinatura levam só o Instagram e o portfólio da Aline. Quem já foi contatado ou não tem telefone fica de fora.";
   function termsReady() {
     return Boolean(app.terms && app.terms.confirmed);
   }
@@ -359,10 +361,11 @@
       try {
         let arr = leadCache.get(d.queue);
         if (!arr) { const data = await api("/api/mapreach?id=" + encodeURIComponent(d.queue) + "&download=json"); arr = Array.isArray(data) ? data : (data.leads || data.results || []); leadCache.set(d.queue, arr); }
-        if (!termsReady()) { alert("Confirme as condições da permuta (passo 1) antes do disparo."); return; }
+        const camp = campaignNow();
+        if (camp === "hotel" && !termsReady()) { alert("Confirme as condições da permuta (passo 1) antes do disparo."); return; }
         const w = app.wa || {};
-        if (!confirm("Colocar os lugares desta busca na fila do disparo automático?\n\nO sistema manda sozinho, um por vez: até " + (w.dailyLimit || "?") + " por dia, das " + (w.startHour ?? 8) + "h às " + (w.endHour ?? 19) + "h, com intervalo aleatório. Cada mensagem é escrita pela IA para o lugar, com o áudio da Aline. Quem já foi contatado ou não tem telefone fica de fora. Dá para pausar ou limpar a fila a qualquer momento.")) return;
-        const out = await postJson("/api/whatsapp", { action: "queue-add", leads: arr });
+        if (camp === "ugc" ? !confirm("Colocar os lugares desta busca na fila da campanha UGC?\n\n" + UGC_NOTE) : !confirm("Colocar os lugares desta busca na fila do disparo automático?\n\nO sistema manda sozinho, um por vez: até " + (w.dailyLimit || "?") + " por dia, das " + (w.startHour ?? 8) + "h às " + (w.endHour ?? 19) + "h, com intervalo aleatório. Cada mensagem é escrita pela IA para o lugar, com o áudio da Aline. Quem já foi contatado ou não tem telefone fica de fora. Dá para pausar ou limpar a fila a qualquer momento.")) return;
+        const out = await postJson("/api/whatsapp", { action: "queue-add", leads: arr, campaign: camp });
         alert(out.added + " lugares entraram na fila (" + out.queue + " no total).\nFicaram de fora: " + out.skipped.semTelefone + " sem telefone, " + out.skipped.jaContatado + " já contatados, " + out.skipped.jaEnviado + " já receberam" + (out.already ? ", " + out.already + " já estavam na fila" : "") + ".");
         waRefresh();
       } catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }
@@ -687,7 +690,7 @@
     const who = lastM ? (lastM.from === "hotel" ? "" : (lastM.auto ? "IA: " : "Você: ")) : "";
     const temp = { quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[c.temperatura] || "";
     return '<div class="crow" data-open-conv="' + esc(c.key) + '"><div class="avatar">' + esc(initials(c.name)) + '</div><div class="cmain">' +
-      '<div class="cline"><span class="cname">' + esc(c.name || ("+" + c.number)) + '</span><span class="ctime">' + esc(ago(c.updatedAt)) + "</span></div>" +
+      '<div class="cline"><span class="cname">' + esc(c.name || ("+" + c.number)) + (c.campaign === "ugc" ? ' <span class="pill">UGC</span>' : "") + '</span><span class="ctime">' + esc(ago(c.updatedAt)) + "</span></div>" +
       (c.status !== "aguardando" ? placeHtml(c, extra) : "") +
       '<div class="clast">' + (lastM ? esc(who + lastM.text) : "Mensagem enviada, sem resposta ainda") + "</div>" +
       '<div class="cmeta"><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span>" + (temp ? "<span>" + temp + "</span>" : "") +
@@ -1037,11 +1040,12 @@
   $("queueFiltered").addEventListener("click", async () => {
     const list = filteredPlaces().map(p => p.lead);
     if (!list.length) return alert("Nenhum lugar no filtro.");
-    if (!termsReady()) { alert("Confirme as condições da permuta antes do disparo."); return; }
+    const camp = campaignNow();
+    if (camp === "hotel" && !termsReady()) { alert("Confirme as condições da permuta antes do disparo."); return; }
     const w = app.wa || {};
-    if (!confirm("Colocar " + list.length + " lugares na fila do disparo automático?\n\nO sistema manda sozinho, um por vez: até " + (w.dailyLimit || "?") + " por dia, das " + (w.startHour ?? 8) + "h às " + (w.endHour ?? 19) + "h, com intervalo aleatório. Cada mensagem é escrita pela IA para o lugar, com o áudio da Aline. Quem já foi contatado ou não tem telefone fica de fora.")) return;
+    if (camp === "ugc" ? !confirm("Colocar " + list.length + " lugares na fila da campanha UGC?\n\n" + UGC_NOTE) : !confirm("Colocar " + list.length + " lugares na fila do disparo automático?\n\nO sistema manda sozinho, um por vez: até " + (w.dailyLimit || "?") + " por dia, das " + (w.startHour ?? 8) + "h às " + (w.endHour ?? 19) + "h, com intervalo aleatório. Cada mensagem é escrita pela IA para o lugar, com o áudio da Aline. Quem já foi contatado ou não tem telefone fica de fora.")) return;
     try {
-      const out = await postJson("/api/whatsapp", { action: "queue-add", leads: list });
+      const out = await postJson("/api/whatsapp", { action: "queue-add", leads: list, campaign: camp });
       alert(out.added + " lugares entraram na fila (" + out.queue + " no total).\nFicaram de fora: " + out.skipped.semTelefone + " sem telefone, " + out.skipped.jaContatado + " já contatados, " + out.skipped.jaEnviado + " já receberam" + (out.already ? ", " + out.already + " já estavam na fila" : "") + ".");
       waRefresh();
     } catch (e) { if (!(e instanceof LoginRequired)) alert(e.message); }

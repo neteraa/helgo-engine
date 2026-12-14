@@ -7,10 +7,10 @@ const shared = require("../shared.js");
 
 // Manda o áudio com a voz clonada antes do texto, se estiver configurado.
 // Falha no áudio não impede o texto.
-async function maybeAudio(number, hotelName) {
+async function maybeAudio(number, hotelName, campaign) {
   if (!voice.configured()) return { audio: false };
   const terms = shared.cleanTerms((await store.getTerms()) || {});
-  const script = voice.scriptFor(terms.audio, hotelName);
+  const script = campaign === "ugc" ? require("./ugc.js").audioScript(hotelName) : voice.scriptFor(terms.audio, hotelName);
   if (!script) return { audio: false };
   try {
     const b64 = await voice.speak(script);
@@ -23,7 +23,7 @@ async function maybeAudio(number, hotelName) {
 }
 
 // Envia o primeiro contato. Devolve { status, body } no formato da API.
-async function sendToLead({ key, lead, text, cfg }) {
+async function sendToLead({ key, lead, text, cfg, campaign }) {
   const target = shared.whatsappTarget(lead);
   if (!target) return { status: 400, body: { error: "Este lugar não tem telefone." } };
   if (!(await store.wa.lock(60))) return { status: 429, body: { error: "Já tem um envio em andamento. Espere um instante." } };
@@ -49,7 +49,7 @@ async function sendToLead({ key, lead, text, cfg }) {
     if (text.length < 20 || text.length > 2000) return { status: 400, body: { error: "Mensagem vazia ou longa demais." } };
     let messageId, audioOut = { audio: false };
     try {
-      audioOut = await maybeAudio(jidNumber, entry.name);
+      audioOut = await maybeAudio(jidNumber, entry.name, campaign);
       messageId = await evo.sendText(jidNumber, text, audioOut.audio ? 4000 : 0);
     } catch (e) {
       await store.wa.log({ ...entry, result: "falhou", detail: e.message });
@@ -61,7 +61,7 @@ async function sendToLead({ key, lead, text, cfg }) {
     if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);
     const ig = shared.instagramProfile(lead);
     const place = { address: String(lead.address || "").slice(0, 300), city: String(lead.city || "").slice(0, 120), state: String(lead.state || "").slice(0, 40), category: String(lead.category || "").slice(0, 80), mapsUrl: shared.safeUrl(lead.mapsUrl) || "", website: shared.safeUrl(lead.website) || "", instagram: ig ? ig.url : "" };
-    await store.wa.setConv(key, { name: entry.name, number: jidNumber, place, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
+    await store.wa.setConv(key, { name: entry.name, number: jidNumber, place, ...(campaign === "ugc" ? { campaign: "ugc" } : {}), auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
       messages: (audioOut.audio ? [{ from: "nos", text: "(áudio) " + audioOut.script, at: entry.at }] : []).concat({ from: "nos", text, at: entry.at }) });
     const prev = contacts[key] || {};
     const record = {

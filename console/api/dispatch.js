@@ -10,7 +10,12 @@ const messages = require("../lib/messages.js");
 const shared = require("../shared.js");
 const { fetchSiteSummary } = require("../lib/site.js");
 
-async function messageFor(lead) {
+async function messageFor(lead, campaign) {
+  if (campaign === "ugc") {
+    const w = shared.safeUrl(lead.website);
+    const s = w && !/instagram\.com|facebook\.com|wa\.me|whatsapp\.com/i.test(w) ? await fetchSiteSummary(w) : null;
+    return require("../lib/ugc.js").messageFor(lead, s, messages);
+  }
   const terms = shared.cleanTerms((await store.getTerms()) || {});
   if (!messages.aiConfigured()) return messages.templateMessages(lead, terms).whatsapp;
   const website = shared.safeUrl(lead.website);
@@ -46,14 +51,15 @@ async function tick() {
   if (st.nextAt > now.getTime()) return { skipped: "aguardando intervalo", seconds: Math.ceil((st.nextAt - now.getTime()) / 1000) };
   if (!(await store.wa.queueLen())) return { skipped: "fila vazia" };
   const terms = await store.getTerms();
-  if (!terms || !terms.confirmed) return { skipped: "condições da permuta não confirmadas" };
+  const termsOk = Boolean(terms && terms.confirmed);
   if ((await evo.connectionState()) !== "open") return { skipped: "chip desconectado" };
 
   // Pula quem não dá para enviar (já contatado, sem WhatsApp...) e tenta o próximo.
   for (let tries = 0; tries < 5; tries++) {
     const it = await store.wa.queuePop();
     if (!it) return { skipped: "fila vazia" };
-    const out = await dispatch.sendToLead({ key: it.key, lead: it.lead, text: () => messageFor(it.lead), cfg });
+    if (it.campaign !== "ugc" && !termsOk) { await store.wa.queuePushFront(it); return { skipped: "condições da permuta não confirmadas" }; }
+    const out = await dispatch.sendToLead({ key: it.key, lead: it.lead, text: () => messageFor(it.lead, it.campaign), cfg, campaign: it.campaign });
     if (out.status === 200) return { sent: it.lead && (it.lead.name || it.lead.title), audio: out.body.audio };
     if (out.status === 429) { await store.wa.queuePushFront(it); return { skipped: "envio em andamento" }; }
     if (out.status === 409 && /Aguarde|Limite|horário|pausados|chip/.test(out.body.error)) { await store.wa.queuePushFront(it); return { skipped: out.body.error }; }

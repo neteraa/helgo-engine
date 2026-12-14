@@ -867,3 +867,19 @@ test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", a
     evoServer.close(); aiServer.close(); kvServer.close();
   }
 });
+
+
+test("campanha UGC: mensagem, áudio e prompt próprios, sem tocar na campanha de hotéis", () => {
+  const ugc = require("../lib/ugc.js");
+  const agent = require("../lib/agent.js");
+  const t = ugc.template({ name: "Loja Flor", category: "Loja de roupas" });
+  assert.match(t, /R\$ 200/);
+  assert.match(t, /instagram\.com\/hi\.alinegirardi/);
+  assert.doesNotMatch(t, /permuta|hospedagem/i);
+  assert.doesNotMatch(ugc.audioScript("Loja Flor"), /permuta|hospedagem/i);
+  assert.match(ugc.audioScript("Loja Flor"), /Loja Flor/);
+  const sys = agent.ugcSystem();
+  assert.match(sys, /UGC/);
+  assert.doesNotMatch(sys, /hotel|pousada/i);
+  assert.match(agent.systemPrompt({}), /hotel/i);
+});

@@ -191,14 +191,15 @@ async function handle(msg) {
         conv.status = "atendente_automatico"; conv.auto = false;
         conv.proximo = "O hotel respondeu com atendente automático. Tente outro contato (Instagram ou telefone).";
       } else {
-        const id = await evo.sendText(conv.number || msg.number, agent.ASK_HUMAN, 3000 + Math.floor(Math.random() * 4000));
+        const askHuman = conv.campaign === "ugc" ? "Oi, tudo bem? Consegue me passar para quem cuida do marketing ou das redes sociais da empresa? É sobre uma proposta de vídeos UGC. Obrigada!" : agent.ASK_HUMAN;
+        const id = await evo.sendText(conv.number || msg.number, askHuman, 3000 + Math.floor(Math.random() * 4000));
         await store.wa.markOurs(id);
         conv.askedHuman = true;
         conv.temperatura = "frio";
         conv.status = "atendente_automatico";
         conv.resumo = "Respondeu um atendente automático do hotel.";
         conv.proximo = "Pedimos para falar com uma pessoa; a IA volta se alguém da equipe responder.";
-        conv.messages.push({ from: "nos", text: agent.ASK_HUMAN, at: new Date().toISOString(), auto: true });
+        conv.messages.push({ from: "nos", text: askHuman, at: new Date().toISOString(), auto: true });
         conv.replies = (conv.replies || 0) + 1;
         await store.wa.setConv(key, conv);
         await updateContact(key, conv, "respondeu");

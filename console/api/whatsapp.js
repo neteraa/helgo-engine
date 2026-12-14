@@ -42,7 +42,7 @@ module.exports = async (req, res) => {
       try { usageData = await store.getUsage(); } catch {}
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], place: c.place || null, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], place: c.place || null, campaign: c.campaign || "", status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -102,7 +102,7 @@ module.exports = async (req, res) => {
         const c = contacts[key];
         if (c && shared.CONTACTED_STATES.includes(c.state)) { skipped.jaContatado++; continue; }
         if (await store.wa.alreadySent(target.number)) { skipped.jaEnviado++; continue; }
-        items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString() });
+        items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString(), ...(body.campaign === "ugc" ? { campaign: "ugc" } : {}) });
       }
       const added = await store.wa.queueAdd(items);
       return res.status(200).json({ added, already: items.length - added, skipped, queue: await store.wa.queueLen() });

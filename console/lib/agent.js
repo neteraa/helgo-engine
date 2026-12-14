@@ -88,6 +88,19 @@ Em "temperatura", avalie a chance de fechar: "quente" (interesse claro, pediu de
 Em "resumo", escreva em uma linha o que o hotel disse até agora (para a equipe). Em "proximo_passo", diga em uma linha o que a equipe deve fazer.`;
 }
 
+function ugcSystem() {
+  const full = systemPrompt({});
+  const i = full.indexOf("Agora é ");
+  const rules = full.slice(full.indexOf("Regras obrigatórias:"))
+    .replace(/hotéis\/pousadas\/pessoas/g, "empresas ou pessoas").replace(/hotéis ou pousadas/g, "empresas")
+    .replace(/- Responda praticamente tudo:[^\n]*\n/, "- Responda praticamente tudo sobre o serviço (formatos de vídeo, como funciona, perfil da Aline). Só passe para uma pessoa o que exige alguém: valores acima do preço inicial, contrato, prazos.\n")
+    .replace(/outra época do ano/g, "outro momento")
+    .replace(/nas condições acima e na conversa/g, "na oferta acima e na conversa")
+    .replace(/\b(o|do|ao|pelo) (hotel|empresa)\b/gi, (m, a) => ({ o: "a", do: "da", ao: "à", pelo: "pela" }[a.toLowerCase()]) + " empresa")
+    .replace(/hotel/gi, "empresa");
+  return require("./ugc.js").REPLY_RULES + "\n\n" + full.slice(i, full.indexOf("\n", i)) + "\n\n" + rules;
+}
+
 function nowText(now = new Date()) {
   return now.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -128,7 +141,7 @@ async function decide(conv, terms) {
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: { effort: process.env.AI_REPLY_EFFORT || "low", format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
-    system: systemPrompt(terms),
+    system: conv.campaign === "ugc" ? ugcSystem() : systemPrompt(terms),
     messages: toMessages(conv)
   });
   await require("./usage.js").recordAI("resposta", response);
@@ -146,4 +159,4 @@ function contactState(status) {
   return { interessado: "interessado", pronto_para_fechar: "interessado", sem_interesse: "sem_interesse", nao_contatar: "nao_contatar" }[status] || "respondeu";
 }
 
-module.exports = { nowText, parseLocal, systemPrompt, toMessages, decide, contactState, looksAutomated, ASK_HUMAN, MAX_AUTO_REPLIES, STATUS, OUTPUT_SCHEMA };
+module.exports = { ugcSystem, nowText, parseLocal, systemPrompt, toMessages, decide, contactState, looksAutomated, ASK_HUMAN, MAX_AUTO_REPLIES, STATUS, OUTPUT_SCHEMA };
