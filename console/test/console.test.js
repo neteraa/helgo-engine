@@ -913,3 +913,18 @@ test("conversa recomeçada: a IA ignora mensagens anteriores ao corte", () => {
   assert.equal(msgs.length, 1);
   assert.match(msgs[0].content, /vídeos/);
 });
+
+test("lembretes: só para UGC sem resposta, 2 dias depois, no máximo 2", () => {
+  const f = require("../lib/followup.js");
+  const now = Date.parse("2026-12-20T12:00:00Z"), h = n => new Date(now - n * 3600000).toISOString();
+  const base = { campaign: "ugc", status: "aguardando", auto: true, name: "Loja X", messages: [{ from: "nos", text: "oi", at: h(50) }] };
+  assert.equal(f.isDue(base, now), true);
+  assert.equal(f.isDue({ ...base, messages: [{ from: "nos", text: "oi", at: h(30) }] }, now), false);
+  assert.equal(f.isDue({ ...base, messages: base.messages.concat({ from: "hotel", text: "oi", at: h(10) }) }, now), false);
+  assert.equal(f.isDue({ ...base, campaign: "" }, now), false);
+  assert.equal(f.isDue({ ...base, fuCount: 1 }, now), false);
+  assert.equal(f.isDue({ ...base, fuCount: 1, messages: [{ from: "nos", text: "oi", at: h(130) }] }, now), true);
+  assert.equal(f.isDue({ ...base, fuCount: 2 }, now), false);
+  assert.match(f.text(base), /Passando só para saber/);
+  assert.match(f.text({ ...base, fuCount: 1 }), /Último recado/);
+});

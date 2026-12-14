@@ -49,7 +49,13 @@ async function tick() {
     }
   }
   if (st.nextAt > now.getTime()) return { skipped: "aguardando intervalo", seconds: Math.ceil((st.nextAt - now.getTime()) / 1000) };
-  if (!(await store.wa.queueLen())) return { skipped: "fila vazia" };
+  // Lembretes para quem não respondeu: quando a fila acaba, ou 1 a cada 4 envios para não travar atrás de uma fila grande.
+  const qlen = await store.wa.queueLen();
+  if (!qlen || st.count % 4 === 3) {
+    const r = await require("../lib/followup.js").sendDue({ store, evo, sender, cfg, now });
+    if (r) return r;
+  }
+  if (!qlen) return { skipped: "fila vazia" };
   const terms = await store.getTerms();
   const termsOk = Boolean(terms && terms.confirmed);
   if ((await evo.connectionState()) !== "open") return { skipped: "chip desconectado" };

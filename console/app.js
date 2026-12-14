@@ -820,12 +820,12 @@
   function openChat(key) {
     convUi.open = key; convUi.last = ""; convUi.cur = null;
     $("chatMsgs").innerHTML = '<div class="daysep">Carregando…</div>'; $("chatInfo").innerHTML = ""; $("chatErr").textContent = "";
-    $("chat").hidden = false; $("chatBack").hidden = false;
+    $("chatBrief").hidden = true; $("chat").hidden = false; $("chatBack").hidden = false;
     refreshChatHead(); loadChat(true);
     clearInterval(convUi.timer); convUi.timer = setInterval(() => loadChat(false), 5000);
     setTimeout(() => $("chatText").focus(), 50);
   }
-  function closeChat() { convUi.open = null; clearInterval(convUi.timer); $("chat").hidden = true; $("chatBack").hidden = true; }
+  function closeChat() { $("chatBrief").hidden = true; convUi.open = null; clearInterval(convUi.timer); $("chat").hidden = true; $("chatBack").hidden = true; }
   $("chatClose").addEventListener("click", closeChat);
   $("chatBack").addEventListener("click", closeChat);
   document.addEventListener("keydown", ev => { if (ev.key === "Escape" && convUi.open) closeChat(); });
@@ -840,6 +840,21 @@
       await loadChat(true); waRefresh();
     } catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
     finally { $("chatSend").disabled = false; }
+  });
+  function briefHtml(b) {
+    const ideas = (b.ideias || []).map((x, i) => "<b>" + (i + 1) + ". " + esc(x.titulo) + "</b> (" + esc(x.formato) + ")<br>Gancho: " + esc(x.gancho) + "<br>" + esc(x.roteiro)).join("<br><br>");
+    return "<b>" + esc(b.marca) + "</b><br>Objetivo: " + esc(b.objetivo) + "<br>Público: " + esc(b.publico) + "<br><br><b>Ideias de vídeo</b><br>" + ideas +
+      "<br><br><b>Pacote mensal</b><br>" + esc(b.pacote_mensal) + "<br><br><b>Perguntas antes de fechar</b><br>" + (b.perguntas || []).map(q => "• " + esc(q)).join("<br>") +
+      '<br><br><b>Proposta pronta</b><br>' + esc(b.proposta_whatsapp) + '<div class="actions" style="margin-top:8px"><button type="button" id="briefUse">Colocar a proposta na mensagem</button></div>';
+  }
+  $("chatBriefBtn").addEventListener("click", async () => {
+    if (!convUi.open) return; const b = $("chatBriefBtn"), box = $("chatBrief"); b.disabled = true; b.textContent = "Montando… (até 30 s)"; $("chatErr").textContent = "";
+    try {
+      const out = await postJson("/api/whatsapp", { action: "conv-brief", key: convUi.open });
+      box.hidden = false; box.innerHTML = briefHtml(out.brief);
+      $("briefUse").addEventListener("click", () => { $("chatText").value = out.brief.proposta_whatsapp; $("chatText").focus(); });
+    } catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
+    finally { b.disabled = false; b.textContent = "Gerar proposta e roteiros"; }
   });
   $("chatAi").addEventListener("click", async () => {
     const b = $("chatAi"); b.disabled = true; b.textContent = "A IA está escrevendo…"; $("chatErr").textContent = "";
@@ -1084,7 +1099,16 @@
     const list = Object.values(map);
     if (!list.length) { box.className = "muted"; box.textContent = "Nenhuma campanha ainda. Faça uma busca em “Buscar empresas”."; return; }
     box.className = "";
-    box.innerHTML = list.sort((a, b) => b.queue - a.queue || b.sent - a.sent).map(m => {
+    const ug = (w.convs || []).filter(c => c.campaign === "ugc"), tot = { sent: list.reduce((a, m) => a + m.sent, 0), replied: list.reduce((a, m) => a + m.replied, 0), hot: list.reduce((a, m) => a + m.hot, 0), close: ug.filter(c => c.status === "pronto_para_fechar").length, stuck: ug.filter(c => c.status === "precisa_humano").length };
+    const pc = (a, b) => b ? Math.round(100 * a / b) + "%" : "0%";
+    const bar = (label, n, base, cls) => '<div class="frow"><span>' + label + '</span><div class="bbar"><i class="' + cls + '" style="width:' + (base ? Math.max(n ? 4 : 0, Math.round(100 * n / base)) : 0) + '%"></i></div><b>' + n + "</b></div>";
+    let tip = "";
+    if (tot.sent >= 10 && tot.replied / tot.sent < 0.1) tip = "Poucas respostas até agora. Teste outro segmento ou deixe as marcas 🔥 que já usam UGC em primeiro lugar.";
+    else if (tot.replied >= 3 && tot.hot / tot.replied < 0.3) tip = "Muita gente responde mas poucos querem conversar. Veja as conversas e use \"Gerar proposta e roteiros\" nas mais promissoras.";
+    else if (tot.close) tip = "🔥 Tem " + tot.close + " empresa(s) pronta(s) para fechar. Chame agora!";
+    else if (tot.stuck) tip = "Tem " + tot.stuck + " conversa(s) esperando você. Responder rápido faz diferença.";
+    const funnel = tot.sent ? '<div class="batch"><b>Funil de vendas</b>' + bar("Propostas enviadas", tot.sent, tot.sent, "") + bar("Responderam (" + pc(tot.replied, tot.sent) + ")", tot.replied, tot.sent, "") + bar("Querem conversar (" + pc(tot.hot, tot.replied) + " das que responderam)", tot.hot, tot.sent, "hotbar") + bar("Prontas para fechar", tot.close, tot.sent, "hotbar") + (tip ? '<div class="muted" style="margin-top:8px"><b>Dica:</b> ' + tip + "</div>" : "") + "</div>" : "";
+    box.innerHTML = funnel + list.sort((a, b) => b.queue - a.queue || b.sent - a.sent).map(m => {
       const total = m.sent + m.queue, pct = total ? Math.round(100 * m.sent / total) : 0, noReply = Math.max(0, m.sent - m.replied);
       const state = m.queue ? "Enviando: faltam " + m.queue : "Todas enviadas";
       return '<div class="batch"><b>' + esc(ugcTitle(m.name || "Campanha")) + '</b><div class="muted">' + state + " · enviadas " + m.sent + " de " + total + '</div><div class="bbar"><i style="width:' + pct + '%"></i></div>' +

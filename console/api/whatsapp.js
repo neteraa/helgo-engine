@@ -294,6 +294,21 @@ module.exports = async (req, res) => {
       await store.wa.setConv(key, conv);
       return res.status(200).json({ ok: true });
     }
+    // Briefing, roteiros e proposta em texto para a empresa da conversa.
+    if (body.action === "conv-brief") {
+      const key = String(body.key || "").slice(0, 300);
+      const conv = key && await store.wa.getConv(key);
+      if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
+      let site = null;
+      const web = conv.place && conv.place.website;
+      if (web) { try { site = await require("../lib/site.js").fetchSiteSummary(web); } catch {} }
+      try {
+        const brief = await require("../lib/brief.js").build(conv, site);
+        conv.brief = { ...brief, at: new Date().toISOString() };
+        await store.wa.setConv(key, conv);
+        return res.status(200).json({ brief: conv.brief });
+      } catch (e) { return res.status(502).json({ error: "Não consegui montar agora (" + String(e.message || "erro").slice(0, 80) + "). Tente de novo." }); }
+    }
     if (body.action === "conv-auto") {
       const key = String(body.key || "").slice(0, 300);
       const conv = key && await store.wa.getConv(key);
