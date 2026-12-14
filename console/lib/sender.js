@@ -10,7 +10,10 @@ const TZ = "America/Sao_Paulo";
 function settings(over) {
   const n = (v, d, min, max) => { const x = Number(v); return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : d; };
   const [h0, h1] = String(process.env.WA_HOURS || "8-19").split("-").map(Number);
-  const o = over && typeof over === "object" ? over : {};
+  let o = over && typeof over === "object" ? over : {};
+  // Dia especial (ex.: rodada de hotéis): limite e intervalo próprios só até o horário marcado; depois volta sozinho ao normal.
+  const b = o.boost;
+  if (b && typeof b === "object" && Date.now() < Date.parse(b.until)) o = { ...o, ...(b.dailyLimit ? { dailyLimit: b.dailyLimit } : {}), ...(b.minGap ? { minGap: b.minGap } : {}) };
   const start = Number.isInteger(o.startHour) ? o.startHour : (Number.isInteger(h0) ? h0 : 8);
   const end = Number.isInteger(o.endHour) ? o.endHour : (Number.isInteger(h1) ? h1 : 19);
   return {

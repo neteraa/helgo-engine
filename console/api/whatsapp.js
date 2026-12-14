@@ -280,6 +280,13 @@ module.exports = async (req, res) => {
         if (!Number.isInteger(g) || g < 20 || g > 3600) return res.status(400).json({ error: "O intervalo deve ser de 20 a 3600 segundos." });
         next.minGap = g;
       }
+      if (body.boost === null) delete next.boost;
+      else if (body.boost && typeof body.boost === "object") {
+        const b = body.boost, until = Date.parse(b.until), dl = Number(b.dailyLimit), mg = Number(b.minGap);
+        if (!Number.isFinite(until) || until < Date.now() || until > Date.now() + 36 * 3600 * 1000) return res.status(400).json({ error: "O dia especial precisa terminar em até 36 horas." });
+        if (!Number.isInteger(dl) || dl < 1 || dl > 200 || !Number.isInteger(mg) || mg < 20 || mg > 3600) return res.status(400).json({ error: "Limite ou intervalo do dia especial inválido." });
+        next.boost = { until: new Date(until).toISOString(), dailyLimit: dl, minGap: mg, hotel: b.hotel === true };
+      }
       await store.wa.setCfgOverrides(next);
       return res.status(200).json({ ok: true, cfg: sender.settings(next) });
     }

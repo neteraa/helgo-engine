@@ -53,7 +53,7 @@ async function tick() {
   // Fila de hotéis só anda se alguém religou os hotéis (botão "Retomar envios" no modo hotéis). Assim o UGC da Aline anda sozinho sem soltar a fila antiga.
   const ov = await store.wa.cfgOverrides();
   const front = (await store.wa.queuePeek(1))[0];
-  const hotelBlocked = Boolean(front && front.campaign !== "ugc" && !ov.hotelOn);
+  const hotelBlocked = Boolean(front && front.campaign !== "ugc" && !(ov.hotelOn || (ov.boost && ov.boost.hotel && Date.now() < Date.parse(ov.boost.until))));
   const qlen = hotelBlocked ? 0 : await store.wa.queueLen();
   if (!qlen || st.count % 4 === 3) {
     const r = await require("../lib/followup.js").sendDue({ store, evo, sender, cfg, now });
