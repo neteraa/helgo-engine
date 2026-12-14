@@ -446,7 +446,7 @@
 
   // ---------- buscas ----------
   const isUgcJob = j => String(j.name || "").startsWith("UGC · ");
-  const ugcUi = { open: new Set(), off: new Set(), seen: new Set(), imports: [], fit: {}, seg: {}, known: {}, limits: {} };
+  const ugcUi = { open: new Set(), off: new Set(), seen: new Set(), imports: [], fit: {}, seg: {}, known: {}, limits: {}, hot: {}, whys: {}, scanned: new Set() };
   const UGC_DAY = 25;
   function ugcTitle(name) {
     const t = String(name).replace(/^UGC · /, ""), i = t.lastIndexOf(" — ");
@@ -454,20 +454,21 @@
     const kws = t.slice(0, i).split(",").map(x => x.trim()).filter(Boolean);
     return (kws[0] || "") + (kws.length > 1 ? " e mais " + (kws.length - 1) + " termos" : "") + " · " + t.slice(i + 3).replace(/, Brasil$/, "");
   }
+  const hotOf = l => (l && (l.ugcSignal || ugcUi.hot[S.leadKey(l)] || ugcUi.whys[S.leadKey(l)])) || "";
   function ugcRows(id) {
     const arr = leadCache.get(id);
     if (!arr) return '<div class="muted">Carregando as empresas…</div>';
-    const rank = r => !r.ok ? 0 : (ugcUi.fit[r.key] && !ugcUi.fit[r.key].fit) ? 1 : 2;
+    const rank = r => !r.ok ? 0 : (ugcUi.fit[r.key] && !ugcUi.fit[r.key].fit) || ugcUi.known[r.key] ? 1 : hotOf(r.l) ? 3 : 2;
     const rows = arr.filter(l => l && S.leadName(l)).map(l => ({ l, key: S.leadKey(l), ok: Boolean(S.whatsappTarget(l)) })).sort((a, b) => rank(b) - rank(a));
     if (!rows.length) return '<div class="muted">Nenhuma empresa ainda.</div>';
     return '<div class="ucount muted" style="margin:8px 0">' + ugcCount(id) + '</div><div class="ulist">' + rows.map(({ l, key, ok }) => {
       const ig = S.instagramProfile(l), site = S.safeUrl(l.website), map = S.safeUrl(l.mapsUrl);
       const where = [l.address, l.city && !String(l.address || "").includes(l.city) ? l.city : "", l.state].filter(Boolean).join(", ");
       const ft = ugcUi.fit[key], unfit = ok && ft && !ft.fit, kn = ok && ugcUi.known[key];
-      return '<label class="urow' + (ok ? "" : " nowa") + (unfit || kn ? " unfit" : "") + '"><input type="checkbox" data-ugckey="' + esc(key) + '"' + (ok ? (ugcUi.off.has(key) ? "" : " checked") : " disabled") + '><div><b>' + esc(S.leadName(l)) + "</b>" +
+      return '<label class="urow' + (ok ? "" : " nowa") + (unfit || kn ? " unfit" : hotOf(l) ? " hot" : "") + '"><input type="checkbox" data-ugckey="' + esc(key) + '"' + (ok ? (ugcUi.off.has(key) ? "" : " checked") : " disabled") + '><div><b>' + esc(S.leadName(l)) + "</b>" +
         (l.category ? '<small class="muted"> · ' + esc(l.category) + "</small>" : "") +
         '<div class="muted">' + esc(where || "endereço não informado") + "</div>" +
-        '<div class="ulinks">' + (ok ? '<span class="okwa">WhatsApp ✓</span>' : '<span class="muted">sem telefone: fica de fora</span>') + (kn ? ' <span class="warnwa">' + esc(kn) + "</span>" : "") + (unfit ? ' <span class="warnwa">Talvez não combine' + (ft.why ? ": " + esc(ft.why) : "") + "</span>" : "") +
+        '<div class="ulinks">' + (ok ? '<span class="okwa">WhatsApp ✓</span>' : '<span class="muted">sem telefone: fica de fora</span>') + (kn ? ' <span class="warnwa">' + esc(kn) + "</span>" : "") + (!kn && ok && hotOf(l) ? ' <span class="hotwa">🔥 Já usa UGC: ' + esc(hotOf(l)) + "</span>" : "") + (unfit ? ' <span class="warnwa">Talvez não combine' + (ft.why ? ": " + esc(ft.why) : "") + "</span>" : "") +
         (ig ? ' <a href="' + esc(ig.url) + '" target="_blank" rel="noopener">Instagram</a>' : "") + (site ? ' <a href="' + esc(site) + '" target="_blank" rel="noopener">Site</a>' : "") + (map ? ' <a href="' + esc(map) + '" target="_blank" rel="noopener">Mapa</a>' : "") + "</div></div></label>";
     }).join("") + "</div>";
   }
@@ -477,7 +478,7 @@
     return n + " empresas escolhidas" + (n === UGC_DAY ? " (o ideal por dia)" : "");
   }
   function ugcSelected(id) {
-    return (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l) && !ugcUi.off.has(S.leadKey(l)));
+    return (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l) && !ugcUi.off.has(S.leadKey(l))).sort((a, b) => Number(Boolean(hotOf(b))) - Number(Boolean(hotOf(a))));
   }
   function renderUgcJobs(all) {
     ugcUi.jobsAll = all;
@@ -486,7 +487,7 @@
     root.className = "";
     for (const j of items) {
       const id = String(j.id), n = Number((j.summary || {}).places || 0), done = j.status === "completed" || j.status === "done";
-      if (done && n > 0 && !ugcUi.seen.has(id) && !ugcUi.open.has(id)) { ugcUi.open.add(id); ugcLoad(id, true).then(() => refresh()).catch(() => ugcUi.open.delete(id)); }
+      if (done && n > 0 && !ugcUi.seen.has(id) && !ugcUi.open.has(id)) { ugcUi.open.add(id); ugcLoad(id, true).then(() => { refresh(); ugcScan(id); }).catch(() => ugcUi.open.delete(id)); }
     }
     root.innerHTML = items.map(j => {
       const s = j.summary || {}, id = String(j.id), n = Number(s.places || 0), done = j.status === "completed" || j.status === "done", open = ugcUi.open.has(id);
@@ -982,39 +983,56 @@
       const j = await postJson("/api/mapreach", { action: "start", tag: "ugc", keyword: $("ugcKeyword").value, city: $("ugcCity").value, radius_km: 25, max_minutes: ({ 30: 6, 50: 9, 100: 15 })[$("ugcLimit").value] || 10, limit: Number($("ugcLimit").value) });
       $("ugcError").className = "muted"; $("ugcError").textContent = "Busca iniciada. Em uns 10 minutos as empresas aparecem aqui embaixo. Pode fechar o app.";
       await refresh(); for (const id of (j.ids || [j.id])) poll(id);
+      if ($("ugcHot").checked) discoverOnline($("ugcKeyword").value, Number($("ugcLimit").value), true).catch(() => {});
       if ($("ugcOnline").checked) discoverOnline($("ugcKeyword").value, Number($("ugcLimit").value)).catch(() => {});
     } catch (e) { if (!(e instanceof LoginRequired)) $("ugcError").textContent = e.message; }
     finally { btn.disabled = false; btn.textContent = "Buscar empresas"; }
   });
+  // Em segundo plano: lê o site de cada empresa da lista e marca quem já trabalha com criadores/UGC.
+  async function ugcScan(id) {
+    if (ugcUi.scanned.has(id)) return; ugcUi.scanned.add(id);
+    const todo = (leadCache.get(id) || []).filter(l => l && S.safeUrl(l.website) && !l.ugcSignal && !ugcUi.whys[S.leadKey(l)]);
+    for (let i = 0; i < todo.length; i += 8) {
+      const chunk = todo.slice(i, i + 8);
+      try {
+        const out = await postJson("/api/whatsapp", { action: "ugc-signals", urls: chunk.map(l => S.safeUrl(l.website)) });
+        for (const l of chunk) { const sg = out.signals && out.signals[S.safeUrl(l.website)]; if (sg) ugcUi.hot[S.leadKey(l)] = sg; }
+        const box = $("ul-" + id); if (box) { const sc = box.scrollTop; box.innerHTML = ugcRows(id); const q = document.querySelector('[data-ugcqueue="' + id + '"]'); if (q) q.textContent = "Mandar proposta para as " + ugcSelected(id).length + " empresas"; }
+      } catch (e) { if (e instanceof LoginRequired) return; }
+    }
+  }
   function ugcSegment(id) {
     if (ugcUi.seg[id]) return ugcUi.seg[id];
     const j = (ugcUi.jobsAll || []).find(x => String(x.id) === String(id));
     return String((j && j.name) || "").replace(/^UGC · /, "").split(" — ")[0];
   }
   // Procura lojas online do segmento (IA + web), lê o WhatsApp de cada site e monta uma lista pronta.
-  async function discoverOnline(keyword, limit) {
+  async function discoverOnline(keyword, limit, hot) {
     limit = [30, 50, 100].includes(limit) ? limit : 30;
     const seg = String(keyword || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 3).join(", ");
-    const id = "imp-" + Date.now(), name = "UGC · Lojas online: " + seg + " — " + new Date().toLocaleDateString("pt-BR") + " (até " + limit + ")";
+    const id = "imp-" + Date.now(), name = "UGC · " + (hot ? "🔥 Marcas que já usam UGC: " : "Lojas online: ") + seg + " — " + new Date().toLocaleDateString("pt-BR") + " (até " + limit + ")";
     const job = { id, name, status: "running", summary: { places: 0 } };
     ugcUi.seg[id] = seg; ugcUi.limits[id] = limit; ugcUi.imports.unshift(job); renderUgcJobs(ugcUi.jobsAll || []);
     const fail = m => { job.status = "failed"; job.name = name + " (" + m + ")"; renderUgcJobs(ugcUi.jobsAll || []); };
-    const leads = [], tried = [], got = new Set();
+    const leads = [], tried = [], got = new Set(), whyHost = {}, hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
     // Cada rodada pede novas lojas à IA e lê o contato dos sites; para quando bater o limite (ou ao fim de 4 rodadas).
     for (let round = 0; round < 4 && leads.length < limit; round++) {
       let urls;
-      try { urls = (await postJson("/api/whatsapp", { action: "discover-online", segment: seg, count: Math.min(50, Math.ceil((limit - leads.length) * 1.8)), exclude: tried.slice(-60) })).urls || []; }
+      try {
+        const o = await postJson("/api/whatsapp", { action: hot ? "discover-ugc-brands" : "discover-online", segment: seg, count: Math.min(hot ? 40 : 50, Math.ceil((limit - leads.length) * 1.8)), exclude: tried.slice(-60) });
+        if (hot) { urls = (o.items || []).map(x => x.url); for (const x of o.items || []) whyHost[hostOf(x.url)] = x.why || "procura ou usa criadores UGC"; } else urls = o.urls || [];
+      }
       catch (e) { if (e instanceof LoginRequired) return; if (!leads.length) return fail(e.message); break; }
       urls = urls.filter(u => !tried.includes(u)); if (!urls.length) break; tried.push(...urls);
       for (let i = 0; i < urls.length && leads.length < limit; i += 8) {
         try { const out = await postJson("/api/whatsapp", { action: "import-sites", text: urls.slice(i, i + 8).join("\n") });
-          for (const l of out.leads) { const t = S.whatsappTarget(l); if (t && !got.has(t.number) && leads.length < limit) { got.add(t.number); leads.push(l); } } } catch (e) { if (e instanceof LoginRequired) return; }
+          for (const l of out.leads) { const t = S.whatsappTarget(l); if (t && !got.has(t.number) && leads.length < limit) { got.add(t.number); leads.push(l); if (hot) ugcUi.whys[S.leadKey(l)] = whyHost[hostOf(l.website)] || "procura ou usa criadores UGC"; } } } catch (e) { if (e instanceof LoginRequired) return; }
         leadCache.set(id, leads.slice()); job.summary = { places: leads.length }; renderUgcJobs(ugcUi.jobsAll || []);
       }
     }
     if (!leads.length) return fail("nenhuma com WhatsApp no site");
     job.status = "completed"; ugcUi.open.add(id);
-    await ugcLoad(id); renderUgcJobs(ugcUi.jobsAll || []);
+    await ugcLoad(id); renderUgcJobs(ugcUi.jobsAll || []); ugcScan(id);
   }
   function ugcLimitOf(id) {
     if (ugcUi.limits[id]) return ugcUi.limits[id];

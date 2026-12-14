@@ -140,4 +140,19 @@ function contactsFromHtml(html) {
   return { whatsapp: [...wa].slice(0, 3), phones: [...tel].slice(0, 3), instagram: [...ig].slice(0, 2), name: (site || s.title.split(/\s[-|–—·]\s/)[0] || "").trim().slice(0, 120), description: s.description };
 }
 
-module.exports = { fetchSiteHtml, contactsFromHtml, fetchSiteSummary, isPrivateIP, assertPublicUrl, extract };
+
+// Sinais de que a empresa já trabalha com criadores de conteúdo / UGC (texto visível do site).
+const UGC_SIGNALS = [
+  [/\bugc\b|user[- ]generated/i, "fala de UGC no site"],
+  [/(seja|torne-se|vire) (uma? )?(nossa|nosso|um[a]?) (criador|embaixador|parceir|creator|afiliad)/i, "convida criadores para o time"],
+  [/programa de (embaixador|afiliad|parceria|creator|influenciador)/i, "tem programa de embaixadores/parceiros"],
+  [/(criadores?|creators?) de conte[uú]do|conte[uú]do (criado|feito|gerado) por/i, "trabalha com criadores de conteúdo"],
+  [/\b(publi|#publi|parceria paga)\b|influenciador/i, "faz publis com influenciadores"]
+];
+function ugcSignal(html) {
+  const text = String(html || "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").slice(0, 400000);
+  for (const [re, label] of UGC_SIGNALS) if (re.test(text)) return label;
+  return "";
+}
+
+module.exports = { ugcSignal, fetchSiteHtml, contactsFromHtml, fetchSiteSummary, isPrivateIP, assertPublicUrl, extract };

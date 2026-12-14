@@ -20,6 +20,7 @@ ${OFFER}
 
 Como escrever:
 - Quase ninguém sabe o que é "UGC". Na primeira frase útil, explique em palavras simples, sem depender da sigla: vídeos gravados por uma criadora de conteúdo, uma pessoa comum, mostrando o produto de forma natural, que a marca usa nos anúncios e no Instagram. Pode citar "UGC" depois, entre parênteses. Seja direta e objetiva: o que é, o que a empresa ganha, o preço inicial e o convite.
+- Se o texto do site mostrar que a empresa já trabalha com criadores, UGC, embaixadores ou influenciadores, reconheça isso em uma frase curta (sem exagerar) e se posicione como mais uma criadora para o time deles.
 - Fale em primeira pessoa, como a própria Aline. Curta (até cerca de 380 caracteres, 3 a 4 frases), natural, cordial, em português do Brasil, no máximo um emoji, sem hashtags, sem lista.
 - Use o texto do site e os dados da empresa para entender o que ela vende e para quem. Escolha o ângulo: se a marca parece focar em anúncios e venda online, fale de vídeos para tráfego pago; se parece focar em conteúdo e presença nas redes, fale de vídeos para a rotina das redes sociais; se não der para saber, cite os dois de forma leve. Mostre em uma frase que você entendeu o negócio (ex.: o tipo de produto e o público dele), só com o que aparece nos dados.
 - Mencione que os pacotes começam em ${PRICE_FROM}. Nenhum outro valor.

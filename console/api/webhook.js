@@ -154,7 +154,7 @@ async function handle(msg) {
     const now = new Date().toISOString();
     const conv = (await store.wa.getConv(key)) || { name: "", number: msg.number, auto: true, replies: 0, status: "conversando", messages: [] };
     conv.updatedAt = now;
-    if (conv.inbound && !conv.campaign && process.env.WA_INBOUND_CAMPAIGN !== "hotel") conv.campaign = "ugc";
+    if (conv.inbound && !conv.campaign && process.env.WA_INBOUND_CAMPAIGN !== "hotel") { conv.campaign = "ugc"; if ((conv.messages || []).length) conv.ugcFrom = now; }
 
     if (msg.fromMe) {
       if (await store.wa.isOurs(msg.id)) return "nossa";

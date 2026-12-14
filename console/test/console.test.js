@@ -903,3 +903,13 @@ test("conversa iniciada por desconhecido na campanha UGC: responde como a Aline"
   assert.match(msgs[0].content, /WhatsApp da Aline/);
   assert.doesNotMatch(msgs[0].content, /hotel ou pousada/);
 });
+
+test("conversa recomeçada: a IA ignora mensagens anteriores ao corte", () => {
+  const a = require("../lib/agent.js");
+  const msgs = a.toMessages({ ugcFrom: "2026-12-14T01:50:00.000Z", campaign: "ugc", messages: [
+    { from: "hotel", text: "sou de pousada", at: "2026-12-14T01:40:00.000Z" },
+    { from: "nos", text: "qual o nome da pousada?", at: "2026-12-14T01:41:00.000Z" },
+    { from: "hotel", text: "oi, quero saber de vídeos", at: "2026-12-14T01:55:00.000Z" }] });
+  assert.equal(msgs.length, 1);
+  assert.match(msgs[0].content, /vídeos/);
+});

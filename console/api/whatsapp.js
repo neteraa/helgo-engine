@@ -156,6 +156,22 @@ module.exports = async (req, res) => {
       }));
       return res.status(200).json({ known: out });
     }
+    if (body.action === "discover-ugc-brands") {
+      const d = require("../lib/discover.js");
+      if (!require("../lib/messages.js").aiConfigured()) return res.status(400).json({ error: "A IA não está configurada." });
+      try {
+        const items = await d.discoverUgcBrands(body.segment, body.count, Array.isArray(body.exclude) ? body.exclude.map(String) : []);
+        return res.status(200).json({ items });
+      } catch (e) { return res.status(502).json({ error: "Não consegui procurar marcas que usam UGC agora. Tente de novo em instantes." }); }
+    }
+    if (body.action === "ugc-signals") {
+      // Lê o site de cada empresa (até 8 por chamada) e diz se ela já trabalha com criadores/UGC.
+      const site = require("../lib/site.js");
+      const urls = (Array.isArray(body.urls) ? body.urls : []).map(String).slice(0, 8);
+      const out = {};
+      await Promise.all(urls.map(async u => { try { const page = await site.fetchSiteHtml(u); const sg = page ? site.ugcSignal(page.html) : ""; if (sg) out[u] = sg; } catch {} }));
+      return res.status(200).json({ signals: out });
+    }
     if (body.action === "discover-online") {
       const d = require("../lib/discover.js");
       if (!require("../lib/messages.js").aiConfigured()) return res.status(400).json({ error: "A IA não está configurada." });
@@ -184,7 +200,7 @@ module.exports = async (req, res) => {
           const c = site.contactsFromHtml(page.html);
           const nums = c.whatsapp.concat(c.phones);
           const host = new URL(page.url).hostname.replace(/^www\./, "");
-          const lead = { name: c.name || host, category: "Loja online", website: page.url, phone: nums[0] || "", websitePhones: nums.slice(1), description: c.description, socials: c.instagram.map(h => "https://www.instagram.com/" + h + "/"), city: "", state: "", address: host };
+          const lead = { name: c.name || host, ugcSignal: site.ugcSignal(page.html), category: "Loja online", website: page.url, phone: nums[0] || "", websitePhones: nums.slice(1), description: c.description, socials: c.instagram.map(h => "https://www.instagram.com/" + h + "/"), city: "", state: "", address: host };
           if (!shared.whatsappTarget(lead)) { noContact.push(u); return; }
           leads.push(lead);
         }));
@@ -264,6 +280,17 @@ module.exports = async (req, res) => {
       const conv = key && await store.wa.getConv(key);
       if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
       conv.alert = false; conv.auto = false;
+      await store.wa.setConv(key, conv);
+      return res.status(200).json({ ok: true });
+    }
+    // Recomeça a conversa: a IA passa a ignorar o histórico anterior (que fica guardado no painel).
+    if (body.action === "conv-fresh") {
+      const key = String(body.key || "").slice(0, 300);
+      const conv = key && await store.wa.getConv(key);
+      if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
+      conv.ugcFrom = new Date().toISOString(); conv.replies = 0; conv.auto = true; conv.status = "conversando";
+      conv.resumo = ""; conv.proximo = ""; conv.decisor = ""; conv.temperatura = ""; conv.indicacoes = []; conv.alert = false; conv.pending = false; conv.notified = false;
+      if (conv.inbound && !conv.campaign && process.env.WA_INBOUND_CAMPAIGN !== "hotel") conv.campaign = "ugc";
       await store.wa.setConv(key, conv);
       return res.status(200).json({ ok: true });
     }

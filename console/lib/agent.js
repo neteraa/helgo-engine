@@ -116,7 +116,8 @@ function parseLocal(s, nowMs = Date.now()) {
 
 function toMessages(conv) {
   const msgs = [];
-  for (const m of conv.messages.slice(-30)) {
+  const base = conv.ugcFrom ? conv.messages.filter(m => String(m.at || "") >= conv.ugcFrom) : conv.messages;
+  for (const m of base.slice(-30)) {
     const role = m.from === "hotel" ? "user" : "assistant";
     const text = String(m.text || "").slice(0, 2000);
     if (msgs.length && msgs[msgs.length - 1].role === role) msgs[msgs.length - 1].content += "\n" + text;
