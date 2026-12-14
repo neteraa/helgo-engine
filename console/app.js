@@ -964,6 +964,7 @@
     };
     for (const id of ["ugcCity", "city"]) { const el = $(id); if (el) { el.addEventListener("input", fill); el.addEventListener("focus", () => { if (el.value.indexOf(",") > 0) { el.dataset.old = el.value; el.select(); } }); } }
   })();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   $("ugcForm").addEventListener("submit", async ev => {
     ev.preventDefault(); $("ugcError").className = "error"; $("ugcError").textContent = ""; const btn = $("ugcStart"); btn.disabled = true; btn.textContent = "Buscando…";
     try {
