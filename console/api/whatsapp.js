@@ -202,6 +202,7 @@ module.exports = async (req, res) => {
       if (!(await store.wa.lockConv(key, 55))) return res.status(429).json({ error: "Essa conversa já está sendo respondida." });
       try {
         conv.auto = true; conv.alert = false;
+        if (conv.inbound && !conv.campaign && process.env.WA_INBOUND_CAMPAIGN !== "hotel") conv.campaign = "ugc";
         const result = await require("./webhook.js").replyWithAI(key, conv, { number: conv.number, transcribed: false });
         return res.status(200).json({ ok: true, result });
       } finally { await store.wa.unlockConv(key); }

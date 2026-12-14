@@ -154,6 +154,7 @@ async function handle(msg) {
     const now = new Date().toISOString();
     const conv = (await store.wa.getConv(key)) || { name: "", number: msg.number, auto: true, replies: 0, status: "conversando", messages: [] };
     conv.updatedAt = now;
+    if (conv.inbound && !conv.campaign && process.env.WA_INBOUND_CAMPAIGN !== "hotel") conv.campaign = "ugc";
 
     if (msg.fromMe) {
       if (await store.wa.isOurs(msg.id)) return "nossa";
@@ -185,6 +186,7 @@ async function handle(msg) {
     else if (!conv.auto) why = "conversa com uma pessoa";
     else if (!process.env.ANTHROPIC_API_KEY) why = "sem chave da IA";
     else if (!replyHoursOk()) why = "fora do horário de resposta";
+    else if (!msg.text && conv.campaign === "ugc" && ["imagem", "figurinha", "vídeo", "documento"].includes(msg.kind)) { msg.text = "(a pessoa enviou " + (msg.kind === "imagem" ? "uma imagem" : msg.kind === "figurinha" ? "uma figurinha" : msg.kind === "vídeo" ? "um vídeo" : "um documento") + " que não consigo ver; responda de forma simpática, diga que não consegue abrir e peça para explicar por texto ou áudio)"; }
     else if (!msg.text) { why = "mensagem em " + msg.kind; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Hotel mandou " + msg.kind + (msg.transcribeError ? " (não deu para transcrever: " + msg.transcribeError + ")" : "") + ". Ouça/veja e responda pelo celular."; }
     else if (conv.replies >= agent.MAX_AUTO_REPLIES) { why = "limite de respostas automáticas"; conv.status = "precisa_humano"; conv.auto = false; conv.proximo = "Conversa longa: assuma pelo celular."; }
 
