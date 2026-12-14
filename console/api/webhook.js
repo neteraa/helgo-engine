@@ -92,7 +92,9 @@ async function replyWithAI(key, conv, msg) {
       const delay = 3000 + Math.floor(Math.random() * 5000);
       const to = conv.number || msg.number;
       // Hotel mandou áudio: responde em áudio com a voz clonada (WA_REPLY_AUDIO=off desliga).
-      const wantAudio = msg.transcribed && voice.configured() && process.env.WA_REPLY_AUDIO !== "off";
+      // UGC: a primeira resposta também vai em áudio (voz da Aline); nos hotéis, só quando eles mandam áudio.
+      const ugcVoice = conv.campaign === "ugc" && !(conv.replies > 0) && out.resposta.length <= 350 && !/https?:|@/.test(out.resposta);
+      const wantAudio = (msg.transcribed || ugcVoice) && voice.configured() && process.env.WA_REPLY_AUDIO !== "off";
       let id = "";
       if (wantAudio) {
         try { id = await evo.sendAudio(to, await voice.speak(out.resposta), delay); replyKind = "áudio"; }
