@@ -896,3 +896,10 @@ test("cities: consulta curta devolve lista vazia", async () => {
   const h = require("../api/whatsapp.js");
   assert.equal(typeof h, "function");
 });
+
+test("conversa iniciada por desconhecido na campanha UGC: responde como a Aline", () => {
+  const a = require("../lib/agent.js");
+  const msgs = a.toMessages({ inbound: true, campaign: "ugc", messages: [{ from: "hotel", text: "oi, quem é?", at: new Date().toISOString() }] });
+  assert.match(msgs[0].content, /WhatsApp da Aline/);
+  assert.doesNotMatch(msgs[0].content, /hotel ou pousada/);
+});

@@ -124,7 +124,8 @@ function toMessages(conv) {
   }
   // A conversa começa com a nossa mensagem; a API pede que a primeira seja do usuário.
   if (conv.inbound && msgs.length) {
-    msgs[0].content = "(Esta pessoa escreveu primeiro para o nosso WhatsApp; pode ser um hotel que viu nosso perfil ou alguém com dúvida. Descubra com gentileza quem é e se é de algum hotel ou pousada.)\n" + msgs[0].content;
+    if (conv.campaign === "ugc") msgs[0].content = "(Esta pessoa escreveu primeiro para o WhatsApp da Aline, sem receber proposta nossa. Responda como a Aline, de forma simpática e natural, e descubra com gentileza quem é e se tem uma marca ou loja. Se for sobre vídeos UGC, apresente o serviço; se for outro assunto, converse normalmente sem empurrar venda.)\n" + msgs[0].content;
+    else msgs[0].content = "(Esta pessoa escreveu primeiro para o nosso WhatsApp; pode ser um hotel que viu nosso perfil ou alguém com dúvida. Descubra com gentileza quem é e se é de algum hotel ou pousada.)\n" + msgs[0].content;
   }
   if (msgs.length && msgs[0].role === "assistant") {
     msgs.unshift({ role: "user", content: "(Início da conversa. A primeira mensagem abaixo foi enviada por nós ao estabelecimento " + (conv.name || "") + ".)" });

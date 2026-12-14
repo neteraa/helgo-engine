@@ -144,7 +144,7 @@ async function handle(msg) {
     if (process.env.WA_REPLY_ALL === "off" || msg.fromMe) return "número fora da prospecção";
     key = "in:" + msg.number;
     await store.wa.mapNumber(msg.number, key);
-    await store.wa.setConv(key, { name: msg.pushName || ("+" + msg.number), number: msg.number, auto: true, replies: 0, status: "conversando", inbound: true, resumo: "", proximo: "", updatedAt: new Date().toISOString(), messages: [] });
+    await store.wa.setConv(key, { name: msg.pushName || ("+" + msg.number), number: msg.number, auto: true, replies: 0, status: "conversando", inbound: true, campaign: process.env.WA_INBOUND_CAMPAIGN === "hotel" ? undefined : "ugc", resumo: "", proximo: "", updatedAt: new Date().toISOString(), messages: [] });
   }
 
   // Uma conversa por vez: se outra mensagem do mesmo hotel está sendo tratada, espera.
@@ -181,7 +181,7 @@ async function handle(msg) {
     const [auto, st] = await Promise.all([store.wa.autoEnabled(), store.wa.state(new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }))]);
     let why = "";
     if (!auto) why = "respostas automáticas desligadas";
-    else if (st.paused && !String(key).startsWith("teste:")) why = "envios pausados";
+    else if (st.paused && !String(key).startsWith("teste:") && conv.campaign !== "ugc") why = "envios pausados";
     else if (!conv.auto) why = "conversa com uma pessoa";
     else if (!process.env.ANTHROPIC_API_KEY) why = "sem chave da IA";
     else if (!replyHoursOk()) why = "fora do horário de resposta";
