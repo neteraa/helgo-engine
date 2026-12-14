@@ -6,7 +6,8 @@ function client(ms) {
   const Anthropic = require("@anthropic-ai/sdk");
   return new Anthropic({ timeout: ms, maxRetries: 0 });
 }
-const model = () => process.env.AI_MODEL || "claude-opus-5-5";
+// Modelo barato (Haiku) para buscar e filtrar: são muitos tokens de páginas da web. Dá para trocar com AI_MODEL_FAST.
+const model = () => process.env.AI_MODEL_FAST || "claude-haiku-5-5";
 const textOf = r => (r.content || []).filter(b => b.type === "text").map(b => b.text).join("");
 
 function cleanUrls(list) {

@@ -32,7 +32,7 @@ async function build(conv, site, models) {
   content += "\n<conversa>\n" + chat + "\n</conversa>\n";
   if (site && (site.title || site.description || site.text)) content += "\n<site>\n" + [site.title, site.description, site.text].filter(Boolean).join("\n").slice(0, 3000) + "\n</site>\n";
   const r = await client.beta.messages.create({
-    model: process.env.AI_MODEL || "claude-opus-5-5", max_tokens: 6000,
+    model: process.env.AI_MODEL_BRIEF || "claude-sonnet-5-5", max_tokens: 6000,
     betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
     output_config: { effort: process.env.AI_EFFORT || "medium", format: { type: "json_schema", schema: SCHEMA } },
     system: SYSTEM, messages: [{ role: "user", content }]

@@ -672,6 +672,7 @@
     bar.className = pct >= 90 ? "badc" : pct >= 70 ? "warnc" : "";
     $("costInfo").innerHTML = "<b>" + fmt(usd) + "</b> de " + fmt(budget) + " (" + pct.toFixed(pct < 10 ? 1 : 0) + "%) · hoje " + fmt(usdToday) +
       "<br>" + (m.ai_primeira || 0) + " primeiras mensagens e " + (m.ai_resposta || 0) + " respostas escritas pela IA" + (msgs ? " · média " + fmt(usd / msgs) + " por mensagem" : "") +
+      (function () { const k = [["descoberta", "buscar empresas"], ["filtro", "filtrar"], ["primeira", "primeiras mensagens"], ["resposta", "respostas"], ["briefing", "propostas"]].filter(x => m["usd_" + x[0]]).map(x => x[1] + " " + fmt(m["usd_" + x[0]] / 1e6)); return k.length ? "<br>Onde foi: " + k.join(" · ") + (m.searches ? " (" + m.searches + " buscas na web)" : "") : ""; })() +
       "<br>Voz (ElevenLabs): " + (m.tts_calls || 0) + " áudios gerados (" + (m.tts_chars || 0).toLocaleString("pt-BR") + " caracteres) e " + (m.stt_calls || 0) + " áudios transcritos. Esse consumo sai dos créditos do seu plano do ElevenLabs." +
       "<br><span class=\"muted\">Valores da IA estimados pela tabela oficial de preços da Anthropic; o valor exato aparece no console da Anthropic. Contagem começou hoje.</span>";
     const sb = $("statusBar");

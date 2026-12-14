@@ -24,10 +24,13 @@ function costMicros(model, usage) {
   return input * pin + (u.output_tokens || 0) * pout; // tokens × US$/M = micro-dólares
 }
 
+// Busca na web da Anthropic: US$ 10 por mil buscas (além dos tokens).
+const SEARCH_MICROS = 10000;
 async function recordAI(kind, response) {
   if (!response) return;
-  const micros = costMicros(response.model, response.usage);
-  await store.addUsage({ usd_micros: micros, ["ai_" + kind]: 1, tokens_in: (response.usage || {}).input_tokens || 0, tokens_out: (response.usage || {}).output_tokens || 0 });
+  const searches = ((response.usage || {}).server_tool_use || {}).web_search_requests || 0;
+  const micros = costMicros(response.model, response.usage) + searches * SEARCH_MICROS;
+  await store.addUsage({ usd_micros: micros, ["usd_" + kind]: micros, ["ai_" + kind]: 1, searches, tokens_in: (response.usage || {}).input_tokens || 0, tokens_out: (response.usage || {}).output_tokens || 0 });
 }
 
 async function recordVoice(kind, amount) {
