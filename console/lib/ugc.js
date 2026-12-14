@@ -91,7 +91,7 @@ async function messageFor(lead, site, models) {
 // Texto do áudio (voz da Aline). Só o Instagram dela, sem nada de permuta.
 function audioScript(name) {
   const n = clip(name, 80) || "vocês";
-  return "Oi, tudo bem? Aqui é a Aline. Eu sou criadora de conteúdo e faço vídeos com cara de gente de verdade, mostrando o produto da marca. Os anúncios e o Instagram da sua loja podem usar esses vídeos. Isso se chama UGC, e já trabalhei com mais de cento e oitenta marcas. Vi a " + n + " e acho que combina. Os pacotes começam a partir de duzentos reais. Te mandei o meu Instagram e o meu portfólio aqui embaixo, pra você ver. Posso te mandar uma proposta?";
+  return "Oi, tudo bem? Aqui é a Aline, criadora de conteúdo. Deixa eu te contar rapidinho por que te chamei. Cada vez mais gente prefere ver uma pessoa de verdade usando o produto do que uma propaganda pronta. Por isso eu faço vídeos com cara de gente real, mostrando os produtos da " + n + " do jeito que o cliente gosta de ver. É o que chamam de UGC. A sua marca usa esses vídeos nos anúncios e no Instagram, e uma gravação só rende vários conteúdos. Eu já fiz isso para mais de cento e oitenta marcas, e os pacotes começam a partir de duzentos reais. Te mandei o meu Instagram e o meu portfólio aqui embaixo, pra você ver o meu trabalho. Que tal eu montar uma proposta pra " + n + "?";
 }
 
 module.exports = { PRICE_FROM, INSTAGRAM_URL, SIGNATURE, REPLY_RULES, SYSTEM_PROMPT, OUTPUT_SCHEMA, template, messageFor, audioScript };
