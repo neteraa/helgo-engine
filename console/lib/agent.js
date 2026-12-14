@@ -138,7 +138,7 @@ async function decide(conv, terms) {
   const Anthropic = require("@anthropic-ai/sdk");
   const client = new Anthropic({ timeout: 40000, maxRetries: 1 });
   const response = await client.beta.messages.create({
-    model: process.env.AI_MODEL || DEFAULT_MODEL,
+    model: process.env.AI_MODEL_WRITER || "claude-sonnet-5-5",
     max_tokens: 4000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",

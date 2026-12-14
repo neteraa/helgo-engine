@@ -122,7 +122,7 @@ async function generateWithClaude(lead, terms, site) {
   const Anthropic = require("@anthropic-ai/sdk");
   const client = new Anthropic({ timeout: 50000, maxRetries: 1 });
   const response = await client.beta.messages.create({
-    model: process.env.AI_MODEL || DEFAULT_MODEL,
+    model: process.env.AI_MODEL_WRITER || "claude-sonnet-5-5",
     max_tokens: 16000,
     // Se o modelo recusar por engano, a API tenta de novo num modelo de reserva.
     betas: ["server-side-fallback-2026-07-01"],

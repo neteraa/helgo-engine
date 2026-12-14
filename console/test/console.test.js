@@ -204,7 +204,7 @@ test("com chave da IA, chama a API com saída em JSON e devolve as duas mensagen
       assert.equal(res.statusCode, 200, JSON.stringify(res.body));
       assert.equal(res.body.source, "ia");
       assert.match(res.body.whatsapp, /Recanto do Sol/);
-      assert.equal(seen.body.model, "claude-opus-5-5");
+      assert.equal(seen.body.model, "claude-sonnet-5-5");
       assert.equal(seen.body.output_config.format.type, "json_schema");
       assert.equal(seen.body.fallbacks, "default");
       assert.match(String(seen.headers["anthropic-beta"]), /server-side-fallback-2026-07-01/);

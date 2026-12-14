@@ -76,7 +76,7 @@ async function messageFor(lead, site, models) {
     } else content += "Não foi possível ler o site; escreva uma mensagem simples, sem supor o que a empresa vende além da categoria.\n\n";
     content += "Escreva a mensagem.";
     const r = await client.beta.messages.create({
-      model: process.env.AI_MODEL || "claude-opus-5-5", max_tokens: 4000,
+      model: process.env.AI_MODEL_WRITER || "claude-sonnet-5-5", max_tokens: 4000,
       betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
       output_config: { effort: process.env.AI_EFFORT || "medium", format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
       system: SYSTEM_PROMPT, messages: [{ role: "user", content }]
