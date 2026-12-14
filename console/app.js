@@ -616,7 +616,7 @@
       app.wa = { ready: w.state === "open" && !w.paused, ...w };
       $("waStatus").textContent = (WA_STATE[w.state] || w.state) + (w.paused ? " · PAUSADO" : "");
       $("waInfo").textContent = "Hoje: " + w.count + " de " + w.dailyLimit + " envios · intervalo mínimo " + w.minGap + " s (aleatório até o dobro) · horário " + w.startHour + "h às " + w.endHour + "h.";
-      $("waPause").textContent = w.paused ? "Retomar envios" : "Pausar envios";
+      $("waPause").textContent = w.paused ? "Retomar envios" : "Pausar envios"; renderTest(w);
       $("waConnect").disabled = $("waPause").disabled = false;
       $("waConnect").textContent = w.state === "open" ? "Chip conectado" : "Conectar chip (novo QR)";
       if (w.state === "open") $("waQr").innerHTML = "";
@@ -906,6 +906,16 @@
     if (!app.wa || !app.wa.queue) return;
     try { const r = await fetch("/api/dispatch", { method: "POST" }).then(x => x.json()); if (r.sent) waRefresh(); } catch {}
   }, 60000);
+  function renderTest(w) {
+    const on = Number(w.teamTestUntil || 0) > Date.now(), mins = Math.ceil((Number(w.teamTestUntil || 0) - Date.now()) / 60000);
+    $("testState").textContent = on ? "ligado · " + mins + " min" : "desligado";
+    $("testBtn").textContent = on ? "Desligar teste" : "Ligar teste (1 hora)";
+    $("testBtn").dataset.on = on ? "1" : "";
+  }
+  $("testBtn").addEventListener("click", async () => {
+    try { await postJson("/api/whatsapp", { action: "team-test", on: $("testBtn").dataset.on ? false : true }); await waRefresh(); }
+    catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
+  });
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }

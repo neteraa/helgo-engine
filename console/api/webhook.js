@@ -135,8 +135,15 @@ async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
   let key = await store.wa.keyForNumber(msg.number);
   const isTest = Boolean(key && key.startsWith("teste:"));
-  // O número da equipe só é atendido quando é um teste de envio feito pelo painel.
-  if (notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
+  // O número da equipe só é atendido em teste de envio do painel ou no "modo teste" (por tempo limitado).
+  if (notifyNumber() && msg.number === notifyNumber()) {
+    const until = Number((await store.wa.cfgOverrides()).teamTestUntil || 0);
+    const teamTest = Boolean(key && key.startsWith("teste:team:"));
+    if (!isTest || (teamTest && until <= Date.now())) {
+      if (!msg.fromMe) await store.wa.log({ at: new Date().toISOString(), key: key || "", name: "Seu número (equipe)", number: msg.number, result: "ignorada", detail: "número da equipe: ative o modo teste no painel" });
+      return "número da equipe";
+    }
+  }
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
   if (!key) {
     // O chip é só para a prospecção: quem escrever primeiro também é atendido
