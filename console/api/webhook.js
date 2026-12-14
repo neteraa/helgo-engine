@@ -15,9 +15,9 @@ function safeEqual(a, b) {
 }
 
 function replyHoursOk(now = new Date()) {
-  const [h0, h1] = String(process.env.WA_REPLY_HOURS || "7-22").split("-").map(Number);
+  const [h0, h1] = String(process.env.WA_REPLY_HOURS || "0-24").split("-").map(Number);
   const h = Number(now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
-  return h >= (Number.isInteger(h0) ? h0 : 7) && h < (Number.isInteger(h1) ? h1 : 22);
+  return h >= (Number.isInteger(h0) ? h0 : 0) && h < (Number.isInteger(h1) ? h1 : 24);
 }
 
 function extract(item) {
@@ -135,15 +135,8 @@ async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
   let key = await store.wa.keyForNumber(msg.number);
   const isTest = Boolean(key && key.startsWith("teste:"));
-  // O número da equipe só é atendido em teste de envio do painel ou no "modo teste" (por tempo limitado).
-  if (notifyNumber() && msg.number === notifyNumber()) {
-    const until = Number((await store.wa.cfgOverrides()).teamTestUntil || 0);
-    const teamTest = Boolean(key && key.startsWith("teste:team:"));
-    if (!isTest || (teamTest && until <= Date.now())) {
-      if (!msg.fromMe) await store.wa.log({ at: new Date().toISOString(), key: key || "", name: "Seu número (equipe)", number: msg.number, result: "ignorada", detail: "número da equipe: ative o modo teste no painel" });
-      return "número da equipe";
-    }
-  }
+  // Todos os números são atendidos, inclusive o da equipe (WA_IGNORE_TEAM=on volta a ignorar o número da equipe).
+  if (process.env.WA_IGNORE_TEAM === "on" && notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
   if (!key) {
     // O chip é só para a prospecção: quem escrever primeiro também é atendido

@@ -802,7 +802,7 @@ test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", a
     await withEnv({
       PROSPECTOR_PASSWORD: "senha-forte-123", EVOLUTION_URL: "http://127.0.0.1:" + evoServer.address().port, EVOLUTION_API_KEY: "k",
       KV_REST_API_URL: "http://127.0.0.1:" + kvServer.address().port, KV_REST_API_TOKEN: "t", WA_HOURS: "0-24", WA_REPLY_HOURS: "0-24",
-      ANTHROPIC_API_KEY: "sk", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port, ELEVENLABS_API_KEY: undefined, WA_NOTIFY_NUMBER: "5511900001111"
+      ANTHROPIC_API_KEY: "sk", ANTHROPIC_BASE_URL: "http://127.0.0.1:" + aiServer.address().port, ELEVENLABS_API_KEY: undefined, WA_NOTIFY_NUMBER: "5511900001111", WA_IGNORE_TEAM: "on"
     }, async () => {
       for (const m of ["../lib/voice.js", "../lib/dispatch.js", "../api/whatsapp.js", "../api/webhook.js"]) delete require.cache[require.resolve(m)];
       const auth = require("../lib/auth.js");

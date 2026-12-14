@@ -31,7 +31,7 @@ WhatsApp automático (Fase 2, Evolution API):
 Atendimento automático das respostas:
 - Botão "Ligar respostas automáticas" no painel: cadastra na Evolution o aviso de mensagens recebidas (`/api/webhook`, protegido por um segredo derivado da chave da Evolution).
 - A IA só responde números que nós contatamos, usa só as condições da permuta, e passa a conversa para a pessoa quando o hotel topa, pergunta algo que ela não sabe, manda áudio/foto ou chega a 8 respostas. Se alguém responder pelo celular, a IA sai daquela conversa.
-- `WA_REPLY_HOURS` (padrão `7-22`) e `AI_REPLY_EFFORT` (padrão `low`).
+- `WA_REPLY_HOURS` (padrão `0-24`, responde a qualquer hora), `WA_IGNORE_TEAM=on` (ignora o número da equipe; por padrão todos são atendidos) e `AI_REPLY_EFFORT` (padrão `low`).
 
 Opcionais: `AI_MODEL` (padrão `claude-opus-5-5`) e `AI_EFFORT` (padrão `medium`).
 
