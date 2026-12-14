@@ -617,10 +617,10 @@
     const box = $("bigAlert");
     if (!list.length) { box.innerHTML = ""; return; }
     box.innerHTML = '<div class="alert"><h2>🔔 ' + (list.length === 1 ? "1 hotel precisa de vocês agora" : list.length + " hotéis precisam de vocês agora") + "</h2>" +
-      list.map(c => '<div class="row"><div><b>' + esc(c.name || c.key) + "</b>" + (c.number ? " · +" + esc(c.number) : "") + " · " + esc(CONV_STATUS[c.status] || c.status) +
+      list.map(c => '<div class="row"><div data-open-conv="' + esc(c.key) + '" style="cursor:pointer"><b>' + esc(c.name || c.key) + "</b>" + (c.number ? " · +" + esc(c.number) : "") + " · " + esc(CONV_STATUS[c.status] || c.status) +
         (c.resumo ? '<div style="font-size:13px;opacity:.9">' + esc(c.resumo) + "</div>" : "") + (c.decisor ? '<div style="font-size:13px">Quem decide: ' + esc(c.decisor) + "</div>" : "") +
-        '</div><button data-ack="' + esc(c.key) + '">Assumi esta conversa</button></div>').join("") +
-      '<div style="font-size:12px;margin-top:6px">A IA já saiu dessas conversas. Responda pelo WhatsApp do chip.</div></div>';
+        '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button data-open-conv="' + esc(c.key) + '">Abrir e responder</button><button data-ack="' + esc(c.key) + '">Assumi esta conversa</button></div></div>').join("") +
+      '<div style="font-size:12px;margin-top:6px">A IA já saiu dessas conversas. Clique em \"Abrir e responder\" para falar com o hotel por aqui mesmo.</div></div>';
     const fresh = list.filter(c => !alerted.has(c.key));
     fresh.forEach(c => alerted.add(c.key));
     if (fresh.length) {
