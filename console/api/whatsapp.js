@@ -31,7 +31,7 @@ function nextInfo(st, cfg, queue, state) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!auth.requireAuth(req, res)) return;
-  const cfg = sender.settings();
+  const cfg = sender.settings(store.isConfigured() ? await store.wa.cfgOverrides() : null);
   if (!evo.config()) return res.status(200).json({ configured: false, reason: "Defina EVOLUTION_URL e EVOLUTION_API_KEY na Vercel." });
   if (!store.isConfigured()) return res.status(200).json({ configured: false, reason: "O envio automático precisa do armazenamento (Upstash) ligado." });
 
@@ -121,6 +121,22 @@ module.exports = async (req, res) => {
         const result = await require("./webhook.js").replyWithAI(key, conv, { number: conv.number, transcribed: false });
         return res.status(200).json({ ok: true, result });
       } finally { await store.wa.unlockConv(key); }
+    }
+    // Limite por dia e horário de envio, ajustáveis pelo painel (valem acima da Vercel).
+    if (body.action === "cfg-set") {
+      const prev = await store.wa.cfgOverrides();
+      const next = { ...prev };
+      const lim = Number(body.dailyLimit), end = Number(body.endHour);
+      if (body.dailyLimit != null && body.dailyLimit !== "") {
+        if (!Number.isInteger(lim) || lim < 1 || lim > 200) return res.status(400).json({ error: "O limite por dia deve ser um número de 1 a 200." });
+        next.dailyLimit = lim;
+      }
+      if (body.endHour != null && body.endHour !== "") {
+        if (!Number.isInteger(end) || end < 1 || end > 24) return res.status(400).json({ error: "O horário final deve ser de 1 a 24." });
+        next.endHour = end;
+      }
+      await store.wa.setCfgOverrides(next);
+      return res.status(200).json({ ok: true, cfg: sender.settings(next) });
     }
     if (body.action === "conv-get") {
       const key = String(body.key || "").slice(0, 300);

@@ -828,6 +828,14 @@ test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", a
       await wa(mockReq({ method: "POST", cookie, body: { action: "conv-ack", key: c.key } }), mockRes());
       res = mockRes(); await wa(mockReq({ cookie }), res);
       assert.equal(res.body.convs.find(x => x.key === c.key).alert, false);
+      // Limite e horário ajustados pelo painel valem acima da Vercel.
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "cfg-set", dailyLimit: 80, endHour: 23 } }), res);
+      assert.equal(res.statusCode, 200);
+      res = mockRes(); await wa(mockReq({ cookie }), res);
+      assert.equal(res.body.dailyLimit, 80);
+      assert.equal(res.body.endHour, 23);
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "cfg-set", dailyLimit: 9999 } }), res);
+      assert.equal(res.statusCode, 400);
       // Resposta escrita no painel: sai pelo chip, entra na conversa e a IA sai.
       sent.length = 0;
       await wa(mockReq({ method: "POST", cookie, body: { action: "conv-auto", key: c.key, on: true } }), mockRes());

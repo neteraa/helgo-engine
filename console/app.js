@@ -582,6 +582,8 @@
         (w.paused ? '<span class="bad"><b>ENVIOS PAUSADOS</b></span>' : "") +
         (hotN ? '<span class="hot">Precisam de você: <b>' + hotN + "</b></span>" : "");
       renderCost(w);
+      { const end = $("cfgEnd"); if (end && !end.options.length) end.innerHTML = Array.from({ length: 24 }, (_, i) => i + 1).map(h => '<option value="' + h + '">' + (h === 24 ? "meia-noite (24h)" : h + "h") + "</option>").join("");
+        if (document.activeElement !== $("cfgLimit") && document.activeElement !== end) { $("cfgLimit").value = w.dailyLimit; end.value = String(w.endHour); } }
       if (places.list.length) renderPlaces();
       const hot = (w.convs || []).filter(c => ["pronto_para_fechar", "interessado", "precisa_humano"].includes(c.status)).length;
       $("tabHot").hidden = !hot; $("tabHot").textContent = hot;
@@ -810,6 +812,14 @@
     $("waError").textContent = "";
     try { const o = await postJson("/api/whatsapp", { action: "test-send", number }); $("waError").textContent = "Teste enviado" + (o.audio ? " com áudio" : "") + (o.audioError ? " (áudio falhou: " + o.audioError + ")" : "") + ". Responda no WhatsApp desse número."; await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
+  });
+  $("cfgSave").addEventListener("click", async () => {
+    $("cfgMsg").textContent = "";
+    try {
+      const o = await postJson("/api/whatsapp", { action: "cfg-set", dailyLimit: Number($("cfgLimit").value), endHour: Number($("cfgEnd").value) });
+      $("cfgMsg").textContent = "Salvo: até " + o.cfg.dailyLimit + " por dia, enviando até as " + o.cfg.endHour + "h.";
+      await waRefresh();
+    } catch (e) { if (!(e instanceof LoginRequired)) $("cfgMsg").textContent = e.message; }
   });
   $("waRefresh").addEventListener("click", waRefresh);
   $("waQueueClear").addEventListener("click", async () => {

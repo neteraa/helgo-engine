@@ -6,14 +6,18 @@ const shared = require("../shared.js");
 
 const TZ = "America/Sao_Paulo";
 
-function settings() {
+// over: ajustes salvos pelo painel (limite do dia e horário). Valem acima das variáveis da Vercel.
+function settings(over) {
   const n = (v, d, min, max) => { const x = Number(v); return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : d; };
   const [h0, h1] = String(process.env.WA_HOURS || "8-19").split("-").map(Number);
+  const o = over && typeof over === "object" ? over : {};
+  const start = Number.isInteger(o.startHour) ? o.startHour : (Number.isInteger(h0) ? h0 : 8);
+  const end = Number.isInteger(o.endHour) ? o.endHour : (Number.isInteger(h1) ? h1 : 19);
   return {
-    dailyLimit: n(process.env.WA_DAILY_LIMIT, 15, 1, 200),
+    dailyLimit: n(o.dailyLimit != null ? o.dailyLimit : process.env.WA_DAILY_LIMIT, 15, 1, 200),
     minGap: n(process.env.WA_MIN_GAP_SECONDS, 90, 20, 3600),
-    startHour: Number.isInteger(h0) ? h0 : 8,
-    endHour: Number.isInteger(h1) ? h1 : 19
+    startHour: Math.max(0, Math.min(23, start)),
+    endHour: Math.max(1, Math.min(24, end))
   };
 }
 

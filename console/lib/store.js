@@ -134,6 +134,12 @@ const wa = {
   async isOurs(id) {
     return Boolean(id) && (await command(["GET", PREFIX + "wa:ours:" + id])) === "1";
   },
+  async cfgOverrides() {
+    return parse(await command(["GET", PREFIX + "wa:cfg"]), {}) || {};
+  },
+  async setCfgOverrides(o) {
+    await command(["SET", PREFIX + "wa:cfg", JSON.stringify(o)]);
+  },
   async autoEnabled() {
     return (await command(["GET", PREFIX + "wa:auto"])) !== "0";
   },

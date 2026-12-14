@@ -22,7 +22,7 @@ async function messageFor(lead) {
 
 async function tick() {
   if (!evo.config() || !store.isConfigured()) return { skipped: "não configurado" };
-  const cfg = sender.settings();
+  const cfg = sender.settings(await store.wa.cfgOverrides());
   const now = new Date();
   const st = await store.wa.state(sender.today(now));
   if (st.paused) return { skipped: "pausado" };
