@@ -689,7 +689,7 @@
     const fresh = list.filter(c => !alerted.has(c.key));
     fresh.forEach(c => alerted.add(c.key));
     if (fresh.length) {
-      try { if ("Notification" in window && Notification.permission === "granted") new Notification("Helgo Prospector", { body: fresh.map(c => (c.name || "Hotel") + ": " + (CONV_STATUS[c.status] || c.status)).join("\n") }); } catch {}
+      try { if ("Notification" in window && Notification.permission === "granted") new Notification("Aline UGC Hub", { body: fresh.map(c => (c.name || "Hotel") + ": " + (CONV_STATUS[c.status] || c.status)).join("\n") }); } catch {}
       try { const a = new AudioContext(), o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 400); } catch {}
     }
   }
