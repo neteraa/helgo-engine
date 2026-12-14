@@ -446,7 +446,8 @@
 
   // ---------- buscas ----------
   const isUgcJob = j => String(j.name || "").startsWith("UGC · ");
-  const ugcUi = { open: new Set(), off: new Set() };
+  const ugcUi = { open: new Set(), off: new Set(), seen: new Set() };
+  const UGC_DAY = 25;
   function ugcTitle(name) {
     const t = String(name).replace(/^UGC · /, ""), i = t.lastIndexOf(" — ");
     if (i < 0) return t;
@@ -458,7 +459,7 @@
     if (!arr) return '<div class="muted">Carregando as empresas…</div>';
     const rows = arr.filter(l => l && S.leadName(l)).map(l => ({ l, key: S.leadKey(l), ok: Boolean(S.whatsappTarget(l)) })).sort((a, b) => Number(b.ok) - Number(a.ok));
     if (!rows.length) return '<div class="muted">Nenhuma empresa ainda.</div>';
-    return '<div class="ulist">' + rows.map(({ l, key, ok }) => {
+    return '<div class="ucount muted" style="margin:8px 0">' + ugcCount(id) + '</div><div class="ulist">' + rows.map(({ l, key, ok }) => {
       const ig = S.instagramProfile(l), site = S.safeUrl(l.website), map = S.safeUrl(l.mapsUrl);
       const where = [l.address, l.city && !String(l.address || "").includes(l.city) ? l.city : "", l.state].filter(Boolean).join(", ");
       return '<label class="urow' + (ok ? "" : " nowa") + '"><input type="checkbox" data-ugckey="' + esc(key) + '"' + (ok ? (ugcUi.off.has(key) ? "" : " checked") : " disabled") + '><div><b>' + esc(S.leadName(l)) + "</b>" +
@@ -468,6 +469,10 @@
         (ig ? ' <a href="' + esc(ig.url) + '" target="_blank" rel="noopener">Instagram</a>' : "") + (site ? ' <a href="' + esc(site) + '" target="_blank" rel="noopener">Site</a>' : "") + (map ? ' <a href="' + esc(map) + '" target="_blank" rel="noopener">Mapa</a>' : "") + "</div></div></label>";
     }).join("") + "</div>";
   }
+  function ugcCount(id) {
+    const n = ugcSelected(id).length;
+    return n > UGC_DAY ? n + " escolhidas. O ideal é até " + UGC_DAY + " por dia, para o WhatsApp não bloquear." : n + " empresas escolhidas" + (n === UGC_DAY ? " (o ideal por dia)" : "");
+  }
   function ugcSelected(id) {
     return (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l) && !ugcUi.off.has(S.leadKey(l)));
   }
@@ -475,13 +480,17 @@
     const items = all.filter(isUgcJob), root = $("ugcJobs");
     if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda."; return; }
     root.className = "";
+    for (const j of items) {
+      const id = String(j.id), n = Number((j.summary || {}).places || 0), done = j.status === "completed" || j.status === "done";
+      if (done && n > 0 && !ugcUi.seen.has(id) && !ugcUi.open.has(id)) { ugcUi.open.add(id); ugcLoad(id, true).then(() => refresh()).catch(() => ugcUi.open.delete(id)); }
+    }
     root.innerHTML = items.map(j => {
       const s = j.summary || {}, id = String(j.id), n = Number(s.places || 0), done = j.status === "completed" || j.status === "done", open = ugcUi.open.has(id);
       return '<div class="job" data-ujob="' + esc(id) + '"><div class="jobtop"><strong>' + esc(ugcTitle(j.name || id)) + '</strong><span class="pill">' + esc(statusLabel(j.status)) + "</span></div>" +
         '<small class="muted">' + (done ? n + " empresas encontradas" : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez: o motor faz uma busca de cada vez. Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "% da cidade). Pode fechar o app.")) + "</small>" +
         (n > 0 ? '<div class="actions"><button type="button" data-ugcview="' + esc(id) + '">' + (open ? "Esconder empresas" : "Ver as empresas") + "</button></div>" : "") +
         (open ? '<div id="ul-' + esc(id) + '">' + ugcRows(id) + "</div>" : "") +
-        (n > 0 ? '<button class="btn bigbtn" data-ugcqueue="' + esc(id) + '">Mandar proposta' + (open && leadCache.get(id) ? " para as " + ugcSelected(id).length + " selecionadas" : " para todas") + "</button>" : "") + "</div>";
+        (n > 0 ? '<button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">Mandar proposta' + (leadCache.get(id) ? " para as " + ugcSelected(id).length + " empresas" : "") + "</button>" : "") + "</div>";
     }).join("");
   }
   function renderJobs(items) {
@@ -751,6 +760,7 @@
     $("waReplies").textContent = groups.interessados.length + groups.responderam.length;
     $("waHot").textContent = groups.interessados.length;
     renderBigAlert(all.filter(c => c.alert));
+    renderBatches(w);
     if (!convUi.filter) convUi.filter = groups.interessados.length ? "interessados" : "responderam";
     const tabs = [["interessados", "Interessados"], ["responderam", "Responderam"], ["aguardando", "Não responderam"], ["todas", "Todas"]];
     $("convTabs").innerHTML = tabs.map(([k, l]) => '<button type="button" data-cf="' + k + '" class="' + (convUi.filter === k ? "on" : "") + '">' + l + "<i>" + (k === "todas" ? all.length : groups[k].length) + "</i></button>").join("");
@@ -951,13 +961,40 @@
   });
   async function ugcLoad(id, force) {
     if (force || !leadCache.has(id)) { const data = await api("/api/mapreach?id=" + encodeURIComponent(id) + "&download=json"); leadCache.set(id, Array.isArray(data) ? data : (data.leads || data.results || [])); }
+    if (!ugcUi.seen.has(id)) {
+      ugcUi.seen.add(id);
+      let n = 0;
+      for (const l of leadCache.get(id)) { if (l && S.leadName(l) && S.whatsappTarget(l)) { if (++n > UGC_DAY) ugcUi.off.add(S.leadKey(l)); } }
+    }
     return leadCache.get(id);
+  }
+  function renderBatches(w) {
+    const box = $("batchList"); if (!box) return;
+    const map = {};
+    for (const q of (w.queueBatches || [])) map[q.id] = { id: q.id, name: q.name, queue: q.n, sent: 0, replied: 0, hot: 0 };
+    for (const c of (w.convs || [])) {
+      if (c.campaign !== "ugc" || !c.batch) continue;
+      const m = map[c.batch.id] || (map[c.batch.id] = { id: c.batch.id, name: c.batch.name, queue: 0, sent: 0, replied: 0, hot: 0 });
+      m.sent++;
+      const g = convGroup(c);
+      if (g === "interessados") { m.hot++; m.replied++; } else if (g === "responderam") m.replied++;
+    }
+    const list = Object.values(map);
+    if (!list.length) { box.className = "muted"; box.textContent = "Nenhuma campanha ainda. Faça uma busca em “Buscar empresas”."; return; }
+    box.className = "";
+    box.innerHTML = list.sort((a, b) => b.queue - a.queue || b.sent - a.sent).map(m => {
+      const total = m.sent + m.queue, pct = total ? Math.round(100 * m.sent / total) : 0, noReply = Math.max(0, m.sent - m.replied);
+      const state = m.queue ? "Enviando: faltam " + m.queue : "Todas enviadas";
+      return '<div class="batch"><b>' + esc(ugcTitle(m.name || "Campanha")) + '</b><div class="muted">' + state + " · enviadas " + m.sent + " de " + total + '</div><div class="bbar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="bchips"><span class="hot">🔥 ' + m.hot + ' querem conversar</span><span class="ok">💬 ' + m.replied + ' responderam</span><span>⏳ ' + noReply + ' sem resposta</span><span>🕓 ' + m.queue + ' na fila</span></div></div>';
+    }).join("");
   }
   $("ugcJobs").addEventListener("change", ev => {
     const c = ev.target.closest("input[data-ugckey]"); if (!c) return;
     if (c.checked) ugcUi.off.delete(c.dataset.ugckey); else ugcUi.off.add(c.dataset.ugckey);
     const job = c.closest("[data-ujob]"); const q = job && job.querySelector("[data-ugcqueue]");
-    if (q) q.textContent = "Mandar proposta para as " + ugcSelected(job.dataset.ujob).length + " selecionadas";
+    if (q) q.textContent = "Mandar proposta para as " + ugcSelected(job.dataset.ujob).length + " empresas";
+    const cnt = job.querySelector(".ucount"); if (cnt) cnt.textContent = ugcCount(job.dataset.ujob);
   });
   $("ugcJobs").addEventListener("click", async ev => {
     const v = ev.target.closest("button[data-ugcview]");
@@ -971,10 +1008,10 @@
       await ugcLoad(id, true);
       const chosen = ugcUi.open.has(id) ? ugcSelected(id) : leadCache.get(id);
       if (!chosen.length) { alert("Nenhuma empresa selecionada."); return; }
-      if (!confirm("Mandar a proposta de vídeos UGC (a partir de R$ 200) para " + chosen.length + " empresas?\n\nO sistema manda sozinho, uma por vez, com áudio na sua voz e o seu Instagram. Quem não tem WhatsApp ou já foi contatado fica de fora. As propostas saem antes dos hotéis.")) return;
+      if (!confirm("Mandar a sua proposta para " + chosen.length + " empresas?\n\nO sistema manda sozinho, uma por vez: um áudio na sua voz e depois o texto, com o seu Instagram. Você não precisa fazer mais nada. Quando alguém responder, aparece no Início.")) return;
       b.disabled = true;
-      const out = await postJson("/api/whatsapp", { action: "queue-add", leads: chosen, campaign: "ugc" });
-      alert(out.added + " empresas entraram na fila e vão receber a proposta aos poucos.\nFicaram de fora: " + (out.skipped.semTelefone + out.skipped.jaContatado + out.skipped.jaEnviado) + " (sem telefone ou já contatadas).");
+      const jobName = ((leadCache.get("__names") || {})[id]) || ""; const out = await postJson("/api/whatsapp", { action: "queue-add", leads: chosen, campaign: "ugc", batch: { id, name: b.dataset.name || jobName } });
+      alert("Pronto! " + out.added + " empresas entraram na fila e vão receber a proposta aos poucos." + (out.skipped.jaContatado + out.skipped.jaEnviado ? "\n" + (out.skipped.jaContatado + out.skipped.jaEnviado) + " já tinham recebido antes e ficaram de fora." : ""));
       b.disabled = false; showTab("whatsapp"); waRefresh();
     } catch (e) { b.disabled = false; if (!(e instanceof LoginRequired)) alert(e.message); }
   });

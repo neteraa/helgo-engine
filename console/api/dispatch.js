@@ -59,7 +59,7 @@ async function tick() {
     const it = await store.wa.queuePop();
     if (!it) return { skipped: "fila vazia" };
     if (it.campaign !== "ugc" && !termsOk) { await store.wa.queuePushFront(it); return { skipped: "condições da permuta não confirmadas" }; }
-    const out = await dispatch.sendToLead({ key: it.key, lead: it.lead, text: () => messageFor(it.lead, it.campaign), cfg, campaign: it.campaign });
+    const out = await dispatch.sendToLead({ key: it.key, lead: it.lead, text: () => messageFor(it.lead, it.campaign), cfg, campaign: it.campaign, batch: it.batch });
     if (out.status === 200) return { sent: it.lead && (it.lead.name || it.lead.title), audio: out.body.audio };
     if (out.status === 429) { await store.wa.queuePushFront(it); return { skipped: "envio em andamento" }; }
     if (out.status === 409 && /Aguarde|Limite|horário|pausados|chip/.test(out.body.error)) { await store.wa.queuePushFront(it); return { skipped: out.body.error }; }

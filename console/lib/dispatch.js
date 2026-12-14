@@ -23,7 +23,7 @@ async function maybeAudio(number, hotelName, campaign) {
 }
 
 // Envia o primeiro contato. Devolve { status, body } no formato da API.
-async function sendToLead({ key, lead, text, cfg, campaign }) {
+async function sendToLead({ key, lead, text, cfg, campaign, batch }) {
   const target = shared.whatsappTarget(lead);
   if (!target) return { status: 400, body: { error: "Este lugar não tem telefone." } };
   if (!(await store.wa.lock(60))) return { status: 429, body: { error: "Já tem um envio em andamento. Espere um instante." } };
@@ -61,7 +61,7 @@ async function sendToLead({ key, lead, text, cfg, campaign }) {
     if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);
     const ig = shared.instagramProfile(lead);
     const place = { address: String(lead.address || "").slice(0, 300), city: String(lead.city || "").slice(0, 120), state: String(lead.state || "").slice(0, 40), category: String(lead.category || "").slice(0, 80), mapsUrl: shared.safeUrl(lead.mapsUrl) || "", website: shared.safeUrl(lead.website) || "", instagram: ig ? ig.url : "" };
-    await store.wa.setConv(key, { name: entry.name, number: jidNumber, place, ...(campaign === "ugc" ? { campaign: "ugc" } : {}), auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
+    await store.wa.setConv(key, { name: entry.name, number: jidNumber, place, ...(campaign === "ugc" ? { campaign: "ugc", ...(batch ? { batch } : {}) } : {}), auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
       messages: (audioOut.audio ? [{ from: "nos", text: "(áudio) " + audioOut.script, at: entry.at }] : []).concat({ from: "nos", text, at: entry.at }) });
     const prev = contacts[key] || {};
     const record = {
