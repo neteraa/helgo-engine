@@ -582,8 +582,14 @@
         (w.paused ? '<span class="bad"><b>ENVIOS PAUSADOS</b></span>' : "") +
         (hotN ? '<span class="hot">Precisam de você: <b>' + hotN + "</b></span>" : "");
       renderCost(w);
-      { const end = $("cfgEnd"); if (end && !end.options.length) end.innerHTML = Array.from({ length: 24 }, (_, i) => i + 1).map(h => '<option value="' + h + '">' + (h === 24 ? "meia-noite (24h)" : h + "h") + "</option>").join("");
-        if (document.activeElement !== $("cfgLimit") && document.activeElement !== end) { $("cfgLimit").value = w.dailyLimit; end.value = String(w.endHour); } }
+      { const end = $("cfgEnd"), start = $("cfgStart");
+        if (end && !end.options.length) end.innerHTML = Array.from({ length: 24 }, (_, i) => i + 1).map(h => '<option value="' + h + '">' + (h === 24 ? "meia-noite" : h + "h") + "</option>").join("");
+        if (start && !start.options.length) start.innerHTML = Array.from({ length: 24 }, (_, i) => i).map(h => '<option value="' + h + '">' + h + "h</option>").join("");
+        const ae = document.activeElement;
+        if (ae !== $("cfgLimit") && ae !== end && ae !== start) { $("cfgLimit").value = w.dailyLimit; end.value = String(w.endHour); start.value = String(w.startHour); }
+        const st = w.paused ? ["Pausado", "bad"] : w.state !== "open" ? ["Chip desconectado", "bad"] : (w.nextInfo && w.nextInfo.ok === false) ? ["Parado", "warn"] : w.queue ? ["Enviando", "good"] : ["Fila vazia", ""];
+        $("sendState").textContent = st[0]; $("sendState").className = "pill " + st[1];
+        $("sendInfo").innerHTML = "Hoje: <b>" + w.count + " de " + w.dailyLimit + "</b> mensagens · horário das " + w.startHour + "h às " + w.endHour + "h · " + (w.paused ? "envios pausados." : esc((w.nextInfo && w.nextInfo.text) || "")) + (w.queue ? " · " + w.queue + " na fila." : ""); }
       if (places.list.length) renderPlaces();
       const hot = (w.convs || []).filter(c => ["pronto_para_fechar", "interessado", "precisa_humano"].includes(c.status)).length;
       $("tabHot").hidden = !hot; $("tabHot").textContent = hot;
@@ -813,11 +819,20 @@
     try { const o = await postJson("/api/whatsapp", { action: "test-send", number }); $("waError").textContent = "Teste enviado" + (o.audio ? " com áudio" : "") + (o.audioError ? " (áudio falhou: " + o.audioError + ")" : "") + ". Responda no WhatsApp desse número."; await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
+  $("waSendNow").addEventListener("click", async () => {
+    const b = $("waSendNow"); b.disabled = true; $("sendMsg").textContent = "Enviando…";
+    try {
+      const r = await postJson("/api/whatsapp", { action: "send-now" });
+      $("sendMsg").textContent = r.sent ? "Enviada para " + r.sent + "." : r.followup ? "Retomada enviada para " + r.followup + "." : r.error ? "Erro: " + r.error : r.skipped === "aguardando intervalo" ? "Aguarde " + r.seconds + " s: o intervalo mínimo entre envios ainda não passou." : "Não enviou agora: " + (r.skipped || "sem motivo informado") + ".";
+      await waRefresh();
+    } catch (e) { if (!(e instanceof LoginRequired)) $("sendMsg").textContent = e.message; }
+    finally { b.disabled = false; }
+  });
   $("cfgSave").addEventListener("click", async () => {
     $("cfgMsg").textContent = "";
     try {
-      const o = await postJson("/api/whatsapp", { action: "cfg-set", dailyLimit: Number($("cfgLimit").value), endHour: Number($("cfgEnd").value) });
-      $("cfgMsg").textContent = "Salvo: até " + o.cfg.dailyLimit + " por dia, enviando até as " + o.cfg.endHour + "h.";
+      const o = await postJson("/api/whatsapp", { action: "cfg-set", dailyLimit: Number($("cfgLimit").value), startHour: Number($("cfgStart").value), endHour: Number($("cfgEnd").value) });
+      $("cfgMsg").textContent = "Salvo: até " + o.cfg.dailyLimit + " por dia, das " + o.cfg.startHour + "h às " + o.cfg.endHour + "h.";
       await waRefresh();
     } catch (e) { if (!(e instanceof LoginRequired)) $("cfgMsg").textContent = e.message; }
   });

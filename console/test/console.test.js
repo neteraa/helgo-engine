@@ -836,6 +836,16 @@ test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", a
       assert.equal(res.body.endHour, 23);
       res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "cfg-set", dailyLimit: 9999 } }), res);
       assert.equal(res.statusCode, 400);
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "cfg-set", startHour: 7 } }), res);
+      assert.equal(res.statusCode, 200);
+      res = mockRes(); await wa(mockReq({ cookie }), res);
+      assert.equal(res.body.startHour, 7);
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "cfg-set", startHour: 24 } }), res);
+      assert.equal(res.statusCode, 400);
+      // "Enviar agora" responde com o resultado do disparo (aqui a fila está vazia ou travada por algum freio).
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "send-now" } }), res);
+      assert.equal(res.statusCode, 200);
+      assert.ok(res.body.sent || res.body.skipped || res.body.followup || res.body.error);
       // Resposta escrita no painel: sai pelo chip, entra na conversa e a IA sai.
       sent.length = 0;
       await wa(mockReq({ method: "POST", cookie, body: { action: "conv-auto", key: c.key, on: true } }), mockRes());

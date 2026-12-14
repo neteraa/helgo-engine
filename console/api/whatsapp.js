@@ -126,7 +126,11 @@ module.exports = async (req, res) => {
     if (body.action === "cfg-set") {
       const prev = await store.wa.cfgOverrides();
       const next = { ...prev };
-      const lim = Number(body.dailyLimit), end = Number(body.endHour);
+      const lim = Number(body.dailyLimit), end = Number(body.endHour), start = Number(body.startHour);
+      if (body.startHour != null && body.startHour !== "") {
+        if (!Number.isInteger(start) || start < 0 || start > 23) return res.status(400).json({ error: "O horário inicial deve ser de 0 a 23." });
+        next.startHour = start;
+      }
       if (body.dailyLimit != null && body.dailyLimit !== "") {
         if (!Number.isInteger(lim) || lim < 1 || lim > 200) return res.status(400).json({ error: "O limite por dia deve ser um número de 1 a 200." });
         next.dailyLimit = lim;
@@ -137,6 +141,11 @@ module.exports = async (req, res) => {
       }
       await store.wa.setCfgOverrides(next);
       return res.status(200).json({ ok: true, cfg: sender.settings(next) });
+    }
+    // "Enviar agora": tenta mandar já o próximo da fila (mesmos freios do envio automático).
+    if (body.action === "send-now") {
+      const r = await require("./dispatch.js").tick();
+      return res.status(200).json(r);
     }
     if (body.action === "conv-get") {
       const key = String(body.key || "").slice(0, 300);
