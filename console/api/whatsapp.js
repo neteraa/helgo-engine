@@ -134,6 +134,16 @@ module.exports = async (req, res) => {
         return res.status(200).json({ cities: starts.concat(has).slice(0, 8) });
       } catch { return res.status(200).json({ cities: [] }); }
     }
+    if (body.action === "ugc-check") {
+      // Cruzamento: quais números já receberam proposta, estão na fila ou já têm conversa.
+      const nums = [...new Set((Array.isArray(body.numbers) ? body.numbers : []).map(x => String(x).replace(/\D/g, "")).filter(x => x.length >= 10 && x.length <= 15))].slice(0, 200);
+      const out = {};
+      await Promise.all(nums.map(async n => {
+        if (await store.wa.alreadySent(n)) out[n] = "já recebeu proposta";
+        else if (await store.wa.keyForNumber(n)) out[n] = "já tem conversa";
+      }));
+      return res.status(200).json({ known: out });
+    }
     if (body.action === "discover-online") {
       const d = require("../lib/discover.js");
       if (!require("../lib/messages.js").aiConfigured()) return res.status(400).json({ error: "A IA não está configurada." });
@@ -146,7 +156,7 @@ module.exports = async (req, res) => {
       const d = require("../lib/discover.js");
       if (!require("../lib/messages.js").aiConfigured()) return res.status(200).json({ items: [] });
       try {
-        const leads = (Array.isArray(body.leads) ? body.leads : []).slice(0, 80);
+        const leads = (Array.isArray(body.leads) ? body.leads : []).slice(0, 120);
         return res.status(200).json({ items: await d.classify(body.segment, leads) });
       } catch { return res.status(200).json({ items: [] }); }
     }

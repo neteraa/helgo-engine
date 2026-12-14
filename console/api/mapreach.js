@@ -63,7 +63,8 @@ module.exports = async (req, res) => {
       const lat = Number(places[0].lat), lon = Number(places[0].lon);
       const radiusKm = Math.max(1, Math.min(100, Number(body.radius_km || 25)));
       const minutes = Math.max(1, Math.min(120, Number(body.max_minutes || 10)));
-      const label = (body.tag === "ugc" ? "UGC · " : "") + keywords.join(", ") + " — " + city;
+      const cap = [30, 50, 100].includes(Number(body.limit)) ? Number(body.limit) : 0;
+      const label = (body.tag === "ugc" ? "UGC · " : "") + keywords.join(", ") + " — " + city + (cap ? " (até " + cap + ")" : "");
       const centers = [];
       if (radiusKm <= 50) centers.push({ lat, lon, r: radiusKm });
       else {

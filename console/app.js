@@ -446,7 +446,7 @@
 
   // ---------- buscas ----------
   const isUgcJob = j => String(j.name || "").startsWith("UGC · ");
-  const ugcUi = { open: new Set(), off: new Set(), seen: new Set(), imports: [], fit: {}, seg: {} };
+  const ugcUi = { open: new Set(), off: new Set(), seen: new Set(), imports: [], fit: {}, seg: {}, known: {}, limits: {} };
   const UGC_DAY = 25;
   function ugcTitle(name) {
     const t = String(name).replace(/^UGC · /, ""), i = t.lastIndexOf(" — ");
@@ -463,17 +463,18 @@
     return '<div class="ucount muted" style="margin:8px 0">' + ugcCount(id) + '</div><div class="ulist">' + rows.map(({ l, key, ok }) => {
       const ig = S.instagramProfile(l), site = S.safeUrl(l.website), map = S.safeUrl(l.mapsUrl);
       const where = [l.address, l.city && !String(l.address || "").includes(l.city) ? l.city : "", l.state].filter(Boolean).join(", ");
-      const ft = ugcUi.fit[key], unfit = ok && ft && !ft.fit;
-      return '<label class="urow' + (ok ? "" : " nowa") + (unfit ? " unfit" : "") + '"><input type="checkbox" data-ugckey="' + esc(key) + '"' + (ok ? (ugcUi.off.has(key) ? "" : " checked") : " disabled") + '><div><b>' + esc(S.leadName(l)) + "</b>" +
+      const ft = ugcUi.fit[key], unfit = ok && ft && !ft.fit, kn = ok && ugcUi.known[key];
+      return '<label class="urow' + (ok ? "" : " nowa") + (unfit || kn ? " unfit" : "") + '"><input type="checkbox" data-ugckey="' + esc(key) + '"' + (ok ? (ugcUi.off.has(key) ? "" : " checked") : " disabled") + '><div><b>' + esc(S.leadName(l)) + "</b>" +
         (l.category ? '<small class="muted"> · ' + esc(l.category) + "</small>" : "") +
         '<div class="muted">' + esc(where || "endereço não informado") + "</div>" +
-        '<div class="ulinks">' + (ok ? '<span class="okwa">WhatsApp ✓</span>' : '<span class="muted">sem telefone: fica de fora</span>') + (unfit ? ' <span class="warnwa">Talvez não combine' + (ft.why ? ": " + esc(ft.why) : "") + "</span>" : "") +
+        '<div class="ulinks">' + (ok ? '<span class="okwa">WhatsApp ✓</span>' : '<span class="muted">sem telefone: fica de fora</span>') + (kn ? ' <span class="warnwa">' + esc(kn) + "</span>" : "") + (unfit ? ' <span class="warnwa">Talvez não combine' + (ft.why ? ": " + esc(ft.why) : "") + "</span>" : "") +
         (ig ? ' <a href="' + esc(ig.url) + '" target="_blank" rel="noopener">Instagram</a>' : "") + (site ? ' <a href="' + esc(site) + '" target="_blank" rel="noopener">Site</a>' : "") + (map ? ' <a href="' + esc(map) + '" target="_blank" rel="noopener">Mapa</a>' : "") + "</div></div></label>";
     }).join("") + "</div>";
   }
   function ugcCount(id) {
     const n = ugcSelected(id).length;
-    return n > UGC_DAY ? n + " escolhidas. O ideal é até " + UGC_DAY + " por dia, para o WhatsApp não bloquear." : n + " empresas escolhidas" + (n === UGC_DAY ? " (o ideal por dia)" : "");
+    if (n > UGC_DAY) return n + " empresas escolhidas. O envio sai " + UGC_DAY + " por dia, então leva " + Math.ceil(n / UGC_DAY) + " dias, para o WhatsApp não bloquear.";
+    return n + " empresas escolhidas" + (n === UGC_DAY ? " (o ideal por dia)" : "");
   }
   function ugcSelected(id) {
     return (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l) && !ugcUi.off.has(S.leadKey(l)));
@@ -968,10 +969,10 @@
   $("ugcForm").addEventListener("submit", async ev => {
     ev.preventDefault(); $("ugcError").className = "error"; $("ugcError").textContent = ""; const btn = $("ugcStart"); btn.disabled = true; btn.textContent = "Buscando…";
     try {
-      const j = await postJson("/api/mapreach", { action: "start", tag: "ugc", keyword: $("ugcKeyword").value, city: $("ugcCity").value, radius_km: 25, max_minutes: 10 });
+      const j = await postJson("/api/mapreach", { action: "start", tag: "ugc", keyword: $("ugcKeyword").value, city: $("ugcCity").value, radius_km: 25, max_minutes: ({ 30: 6, 50: 9, 100: 15 })[$("ugcLimit").value] || 10, limit: Number($("ugcLimit").value) });
       $("ugcError").className = "muted"; $("ugcError").textContent = "Busca iniciada. Em uns 10 minutos as empresas aparecem aqui embaixo. Pode fechar o app.";
       await refresh(); for (const id of (j.ids || [j.id])) poll(id);
-      if ($("ugcOnline").checked) discoverOnline($("ugcKeyword").value).catch(() => {});
+      if ($("ugcOnline").checked) discoverOnline($("ugcKeyword").value, Number($("ugcLimit").value)).catch(() => {});
     } catch (e) { if (!(e instanceof LoginRequired)) $("ugcError").textContent = e.message; }
     finally { btn.disabled = false; btn.textContent = "Buscar empresas"; }
   });
@@ -981,37 +982,63 @@
     return String((j && j.name) || "").replace(/^UGC · /, "").split(" — ")[0];
   }
   // Procura lojas online do segmento (IA + web), lê o WhatsApp de cada site e monta uma lista pronta.
-  async function discoverOnline(keyword) {
+  async function discoverOnline(keyword, limit) {
+    limit = [30, 50, 100].includes(limit) ? limit : 30;
     const seg = String(keyword || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 3).join(", ");
-    const id = "imp-" + Date.now(), name = "UGC · Lojas online: " + seg + " — " + new Date().toLocaleDateString("pt-BR");
+    const id = "imp-" + Date.now(), name = "UGC · Lojas online: " + seg + " — " + new Date().toLocaleDateString("pt-BR") + " (até " + limit + ")";
     const job = { id, name, status: "running", summary: { places: 0 } };
-    ugcUi.seg[id] = seg; ugcUi.imports.unshift(job); renderUgcJobs(ugcUi.jobsAll || []);
+    ugcUi.seg[id] = seg; ugcUi.limits[id] = limit; ugcUi.imports.unshift(job); renderUgcJobs(ugcUi.jobsAll || []);
     const fail = m => { job.status = "failed"; job.name = name + " (" + m + ")"; renderUgcJobs(ugcUi.jobsAll || []); };
-    let urls;
-    try { urls = (await postJson("/api/whatsapp", { action: "discover-online", segment: seg, count: 30 })).urls || []; }
-    catch (e) { if (e instanceof LoginRequired) return; return fail(e.message); }
-    if (!urls.length) return fail("não achei lojas");
-    const leads = [];
-    for (let i = 0; i < urls.length; i += 8) {
-      try { const out = await postJson("/api/whatsapp", { action: "import-sites", text: urls.slice(i, i + 8).join("\n") }); leads.push(...out.leads); } catch (e) { if (e instanceof LoginRequired) return; }
-      leadCache.set(id, leads.slice()); job.summary = { places: leads.length }; renderUgcJobs(ugcUi.jobsAll || []);
+    const leads = [], tried = [], got = new Set();
+    // Cada rodada pede novas lojas à IA e lê o contato dos sites; para quando bater o limite (ou ao fim de 4 rodadas).
+    for (let round = 0; round < 4 && leads.length < limit; round++) {
+      let urls;
+      try { urls = (await postJson("/api/whatsapp", { action: "discover-online", segment: seg, count: Math.min(50, Math.ceil((limit - leads.length) * 1.8)), exclude: tried.slice(-60) })).urls || []; }
+      catch (e) { if (e instanceof LoginRequired) return; if (!leads.length) return fail(e.message); break; }
+      urls = urls.filter(u => !tried.includes(u)); if (!urls.length) break; tried.push(...urls);
+      for (let i = 0; i < urls.length && leads.length < limit; i += 8) {
+        try { const out = await postJson("/api/whatsapp", { action: "import-sites", text: urls.slice(i, i + 8).join("\n") });
+          for (const l of out.leads) { const t = S.whatsappTarget(l); if (t && !got.has(t.number) && leads.length < limit) { got.add(t.number); leads.push(l); } } } catch (e) { if (e instanceof LoginRequired) return; }
+        leadCache.set(id, leads.slice()); job.summary = { places: leads.length }; renderUgcJobs(ugcUi.jobsAll || []);
+      }
     }
     if (!leads.length) return fail("nenhuma com WhatsApp no site");
     job.status = "completed"; ugcUi.open.add(id);
     await ugcLoad(id); renderUgcJobs(ugcUi.jobsAll || []);
+  }
+  function ugcLimitOf(id) {
+    if (ugcUi.limits[id]) return ugcUi.limits[id];
+    const j = (ugcUi.jobsAll || []).find(x => String(x.id) === String(id)), m = String((j && j.name) || "").match(/\(até (\d+)\)/);
+    return m ? Number(m[1]) : 0;
   }
   async function ugcLoad(id, force) {
     const imp = String(id).startsWith("imp-");
     if (!imp && (force || !leadCache.has(id))) { const data = await api("/api/mapreach?id=" + encodeURIComponent(id) + "&download=json"); leadCache.set(id, Array.isArray(data) ? data : (data.leads || data.results || [])); }
     if (!ugcUi.seen.has(id)) {
       ugcUi.seen.add(id);
+      // Limite pedido (30/50/100): fica com as que têm WhatsApp primeiro.
+      const lim = ugcLimitOf(id);
+      if (lim) {
+        const okL = [], noL = [];
+        for (const l of leadCache.get(id) || []) { if (!l || !S.leadName(l)) continue; (S.whatsappTarget(l) ? okL : noL).push(l); }
+        leadCache.set(id, okL.slice(0, lim).concat(noL.slice(0, Math.max(0, lim - Math.min(okL.length, lim)))));
+      }
       const cand = (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l));
+      // Cruzamento: repetidas (mesmo WhatsApp em várias empresas ou listas) e quem já recebeu proposta.
+      const first = new Map();
+      for (const [jid, arr] of leadCache) { if (jid === id) continue; if (!ugcUi.seen.has(jid)) continue; for (const l of arr || []) { const t = l && S.whatsappTarget(l); if (t && !first.has(t.number)) first.set(t.number, true); } }
       try {
-        const out = await postJson("/api/whatsapp", { action: "ugc-classify", segment: ugcSegment(id), leads: cand.slice(0, 80).map(l => ({ name: S.leadName(l), category: l.category || "", website: l.website || "", description: l.description || "" })) });
+        const nums = cand.map(l => S.whatsappTarget(l).number);
+        const out = await postJson("/api/whatsapp", { action: "ugc-check", numbers: nums });
+        for (const l of cand) { const k = out.known && out.known[S.whatsappTarget(l).number]; if (k) ugcUi.known[S.leadKey(l)] = k; }
+      } catch (e) { if (e instanceof LoginRequired) throw e; }
+      const seenNum = new Set();
+      for (const l of cand) { const n = S.whatsappTarget(l).number, k = S.leadKey(l); if (seenNum.has(n) || first.has(n)) { if (!ugcUi.known[k]) ugcUi.known[k] = "repetida em outra lista"; } seenNum.add(n); }
+      try {
+        const out = await postJson("/api/whatsapp", { action: "ugc-classify", segment: ugcSegment(id), leads: cand.slice(0, 120).map(l => ({ name: S.leadName(l), category: l.category || "", website: l.website || "", description: l.description || "" })) });
         for (const it of (out.items || [])) { const l = cand[it.i]; if (l) ugcUi.fit[S.leadKey(l)] = { fit: it.fit, why: it.why }; }
       } catch (e) { if (e instanceof LoginRequired) throw e; }
-      let n = 0;
-      for (const l of cand) { const k = S.leadKey(l), f = ugcUi.fit[k]; if ((f && !f.fit) || ++n > UGC_DAY) ugcUi.off.add(k); }
+      for (const l of cand) { const k = S.leadKey(l), f = ugcUi.fit[k]; if ((f && !f.fit) || ugcUi.known[k]) ugcUi.off.add(k); }
     }
     return leadCache.get(id);
   }

@@ -23,7 +23,7 @@ function cleanUrls(list) {
 
 // Pede ao Claude (com busca na web) lojas online brasileiras do segmento.
 async function discoverOnline(segment, count, exclude) {
-  const n = Math.max(5, Math.min(40, Number(count) || 25));
+  const n = Math.max(5, Math.min(50, Number(count) || 25));
   const seg = String(segment || "").replace(/[\r\n<>]/g, " ").slice(0, 200);
   const r = await client(55000).beta.messages.create({
     model: model(), max_tokens: 6000,
@@ -45,7 +45,7 @@ const FIT_SCHEMA = { type: "object", properties: { items: { type: "array", items
 
 // Diz quais empresas combinam com a proposta de UGC (marca que vende produto/serviço ao consumidor).
 async function classify(segment, leads) {
-  const list = (leads || []).slice(0, 80).map((l, i) => ({ i, nome: String(l.name || l.title || "").slice(0, 80), categoria: String(l.category || "").slice(0, 60), site: String(l.website || "").slice(0, 80), sobre: String(l.description || "").slice(0, 140) }));
+  const list = (leads || []).slice(0, 120).map((l, i) => ({ i, nome: String(l.name || l.title || "").slice(0, 120), categoria: String(l.category || "").slice(0, 60), site: String(l.website || "").slice(0, 120), sobre: String(l.description || "").slice(0, 140) }));
   if (!list.length) return [];
   const r = await client(50000).beta.messages.create({
     model: model(), max_tokens: 6000,
