@@ -275,6 +275,11 @@ module.exports = async (req, res) => {
         if (!Number.isInteger(end) || end < 1 || end > 24) return res.status(400).json({ error: "O horário final deve ser de 1 a 24." });
         next.endHour = end;
       }
+      if (body.minGap != null && body.minGap !== "") {
+        const g = Number(body.minGap);
+        if (!Number.isInteger(g) || g < 20 || g > 3600) return res.status(400).json({ error: "O intervalo deve ser de 20 a 3600 segundos." });
+        next.minGap = g;
+      }
       await store.wa.setCfgOverrides(next);
       return res.status(200).json({ ok: true, cfg: sender.settings(next) });
     }
