@@ -1018,16 +1018,22 @@
 
   // ---------- abas ----------
   // ---------- modos: Hotéis | UGC da Aline ----------
-  app.mode = "hotel";
-  try { if (localStorage.getItem("hp_mode") === "ugc") app.mode = "ugc"; } catch {}
+  app.mode = "ugc";
+  try { if (localStorage.getItem("hp_mode") === "hotel") app.mode = "hotel"; } catch {}
   function applyMode() {
     document.body.classList.toggle("mode-ugc", app.mode === "ugc");
     document.querySelectorAll("#modebar button").forEach(b => b.classList.toggle("on", b.dataset.mode === app.mode));
+    $("modeSwitch").textContent = app.mode === "ugc" ? "🏨 Trocar para o app de hotéis" : "🎬 Voltar para o UGC da Aline";
     const cur = document.querySelector("#tabs button.on");
     if (!cur || cur.classList.contains(app.mode === "ugc" ? "only-hotel" : "only-ugc")) showTab("whatsapp");
     if (app.wa && app.wa.convs) { renderConvs(app.wa); waRefresh(); }
   }
   $("modebar").addEventListener("click", ev => { const b = ev.target.closest("button[data-mode]"); if (!b) return; app.mode = b.dataset.mode; try { localStorage.setItem("hp_mode", app.mode); } catch {} applyMode(); window.scrollTo(0, 0); });
+  // Menu fechado no celular; o app de hotéis fica escondido dentro dele.
+  $("menuBtn").addEventListener("click", () => { const s = document.querySelector(".side"); const o = s.classList.toggle("open"); $("menuBtn").setAttribute("aria-expanded", o ? "true" : "false"); $("menuBtn").textContent = o ? "✕ Fechar" : "☰ Menu"; });
+  const closeMenu = () => { const s = document.querySelector(".side"); s.classList.remove("open"); $("menuBtn").textContent = "☰ Menu"; $("menuBtn").setAttribute("aria-expanded", "false"); };
+  $("tabs").addEventListener("click", ev => { if (ev.target.closest("button[data-tab]")) closeMenu(); });
+  $("modeSwitch").addEventListener("click", () => { app.mode = app.mode === "ugc" ? "hotel" : "ugc"; try { localStorage.setItem("hp_mode", app.mode); } catch {} applyMode(); closeMenu(); window.scrollTo(0, 0); });
   $("ugcChips").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { $("ugcKeyword").value = b.dataset.kw || b.textContent; } });
   // Autocompletar cidade (lista oficial do IBGE, via servidor).
   (function () {
