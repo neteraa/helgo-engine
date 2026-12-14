@@ -88,7 +88,7 @@ function collectText(x, out) {
 }
 // Perfis de Instagram de marcas que usam/procuram UGC. Só devolve perfis cujo @ aparece de fato
 // nos resultados da busca na web (nada de @ inventado).
-async function discoverInstagram(segment, count, exclude) {
+async function discoverInstagram(segment, count, exclude, debug) {
   const n = Math.max(5, Math.min(30, Number(count) || 15));
   const seg = String(segment || "").replace(/[\r\n<>]/g, " ").slice(0, 200);
   const r = await client(58000).beta.messages.create({
@@ -106,6 +106,7 @@ async function discoverInstagram(segment, count, exclude) {
   const t = textOf(r), m = t.match(/\{[\s\S]*\}/);
   let items = [];
   if (m) { try { items = JSON.parse(m[0]).items || []; } catch {} }
+  if (debug) return { debug: { types: (r.content || []).map(b => b.type), evidenceLen: hay.length, sample: hay.slice(0, 600), items } };
   const seen = new Set((exclude || []).map(x => String(x).toLowerCase().replace(/^@/, ""))), out = [];
   const BAD = /^(p|reel|reels|explore|stories|accounts|about|tv)$/i;
   for (const it of items) {

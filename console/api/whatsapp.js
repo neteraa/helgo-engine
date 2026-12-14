@@ -168,7 +168,7 @@ module.exports = async (req, res) => {
       const d = require("../lib/discover.js");
       if (!require("../lib/messages.js").aiConfigured()) return res.status(400).json({ error: "A IA não está configurada." });
       try {
-        const items = await d.discoverInstagram(body.segment, body.count, Array.isArray(body.exclude) ? body.exclude.map(String) : []);
+        const items = await d.discoverInstagram(body.segment, body.count, Array.isArray(body.exclude) ? body.exclude.map(String) : [], body.debug === true);
         return res.status(200).json({ items });
       } catch (e) { return res.status(502).json({ error: "Não consegui procurar no Instagram agora. Tente de novo em instantes." }); }
     }
