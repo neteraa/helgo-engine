@@ -1030,10 +1030,23 @@
       if (!touched && w && Number.isInteger(w.startHour) && Number.isInteger(w.endHour)) { $("sendFrom").value = String(w.startHour); $("sendTo").value = String(w.endHour); }
       const g = (w && w.minGap) || 900, lim = (w && w.dailyLimit) || 25;
       $("sendRule").textContent = "Até " + lim + " por dia, uma por vez, com " + Math.round(g / 60) + " a " + Math.round(g * 2 / 60) + " minutos entre elas, para o WhatsApp não bloquear." + (w && w.queue ? " Na fila agora: " + w.queue + "." : "");
-      const sent = (w.convs || []).filter(c => c.campaign === "ugc" && !String(c.key || "").startsWith("teste:")).sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
-      $("dispSentN").textContent = sent.length;
-      $("dispEnv").innerHTML = sent.length ? sent.map(c => '<div class="crow" data-open-conv="' + esc(c.key) + '"><div class="avatar">' + esc(initials(c.name)) + '</div><div class="cmain"><div class="cline"><span class="cname">' + esc(c.name || ("+" + c.number)) + '</span><span class="ctime">' + esc(ago(c.updatedAt)) + '</span></div><div class="cmeta"><span class="st ' + esc(c.status) + '">' + esc(c.status === "aguardando" ? "Enviada · sem resposta" : (CONV_STATUS[c.status] || c.status)) + "</span></div></div></div>").join("") : '<div class="muted" style="padding:12px 0">Nenhuma mensagem enviada ainda.</div>';
+      window.__dispW = w; dispRender();
     };
+    let dispDay = "";
+    const dayOf = t => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); };
+    const hhmm = t => new Date(t).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    const shift = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    function dispRender() {
+      const w = window.__dispW || {}, today = dayOf(Date.now()); if (!dispDay) dispDay = today;
+      const all = (w.convs || []).filter(c => c.campaign === "ugc" && !String(c.key || "").startsWith("teste:")).map(c => ({ c, t: c.firstAt || c.updatedAt }));
+      const rows = all.filter(x => dayOf(x.t) === dispDay).sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+      $("dispSentN").textContent = all.filter(x => dayOf(x.t) === today).length;
+      const label = dispDay === today ? "Hoje" : dispDay === shift(today, -1) ? "Ontem" : dispDay.split("-").reverse().join("/");
+      const nav = '<div class="daynav"><button type="button" data-dd="-1" aria-label="Dia anterior">‹</button><div><b>' + label + "</b><span>" + dispDay.split("-").reverse().join("/") + " · " + rows.length + ' enviada' + (rows.length === 1 ? "" : "s") + '</span></div><button type="button" data-dd="1" aria-label="Próximo dia"' + (dispDay >= today ? " disabled" : "") + ">›</button></div>";
+      const tbl = rows.length ? '<div class="dtable"><div class="dhead"><span>Hora</span><span>Empresa</span><span>Situação</span></div>' + rows.map(({ c, t }) => '<div class="drow" data-open-conv="' + esc(c.key) + '"><span class="dh">' + esc(hhmm(t)) + '</span><span class="dn">' + esc(c.name || ("+" + c.number)) + '</span><span class="st ' + esc(c.status) + '">' + esc(c.status === "aguardando" ? "Sem resposta" : (CONV_STATUS[c.status] || c.status)) + "</span></div>").join("") + "</div>" : '<div class="muted" style="padding:12px 0">Nada enviado neste dia.</div>';
+      $("dispEnv").innerHTML = nav + tbl;
+    }
+    $("dispEnv").addEventListener("click", ev => { const b = ev.target.closest("[data-dd]"); if (!b || b.disabled) return; ev.stopPropagation(); dispDay = shift(dispDay, Number(b.dataset.dd)); dispRender(); });
     $("dispTabs").addEventListener("click", ev => { const b = ev.target.closest("[data-dt]"); if (!b) return; document.querySelectorAll("#dispTabs button").forEach(x => x.classList.toggle("on", x === b)); $("dispPara").hidden = b.dataset.dt !== "para"; $("dispEnv").hidden = b.dataset.dt !== "enviadas"; });
   })();
   $("waPause").addEventListener("click", async () => {

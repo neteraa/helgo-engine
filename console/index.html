@@ -255,6 +255,15 @@ body{background:linear-gradient(180deg,#f0fdf9,#f8fafc 40%)}
 .jobhead b{display:block;font-size:16px}.jobhead small{display:block;color:var(--muted);font-size:13px;margin-top:2px}.jobhead i{font-style:normal;font-size:20px;color:var(--accent-d)}
 .grouph{margin:20px 0 6px;font-size:16px}.grouph .muted{font-weight:500;font-size:13px}
 .ugchead{display:none}
+.daynav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;background:linear-gradient(135deg,#ede9fe,#fce7f3);border-radius:16px;padding:8px}
+.daynav button{width:46px;height:46px;border:0;border-radius:14px;background:#fff;font-size:26px;font-weight:700;color:#7c3aed;box-shadow:0 1px 4px #0002}
+.daynav button:disabled{opacity:.3}
+.daynav div{text-align:center;display:flex;flex-direction:column}.daynav b{font-size:18px}.daynav span{font-size:12px;opacity:.7}
+.dtable{border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;background:#fff}
+.dhead,.drow{display:grid;grid-template-columns:52px 1fr auto;gap:8px;align-items:center;padding:10px 12px}
+.dhead{background:#f3f4f6;font-size:12px;font-weight:700;text-transform:uppercase;opacity:.7}
+.drow{border-top:1px solid #f0f0f0;cursor:pointer}.drow:nth-child(even){background:#fafafa}
+.dh{font-weight:700;color:#7c3aed}.dn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
 <div id="login"><form class="panel" id="loginForm"><div class="logo" style="background:#0e9f6e url('/api/icon?s=192') center/cover;color:transparent"></div><h2>Aline UGC Hub</h2><div class="muted">Entre com seu usuário e senha.</div><label for="username">Usuário</label><input id="username" autocomplete="username" autocapitalize="none" required><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required><button class="btn" id="loginBtn">Entrar</button><div class="error" id="loginError"></div></form></div>
 
