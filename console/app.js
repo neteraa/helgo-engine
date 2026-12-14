@@ -827,6 +827,7 @@
   }
   function closeChat() { $("chatBrief").hidden = true; convUi.open = null; clearInterval(convUi.timer); $("chat").hidden = true; $("chatBack").hidden = true; }
   $("chatClose").addEventListener("click", closeChat);
+  $("chatBackBtn").addEventListener("click", () => { if (!$("chatBrief").hidden) $("chatBrief").hidden = true; else closeChat(); });
   $("chatBack").addEventListener("click", closeChat);
   document.addEventListener("keydown", ev => { if (ev.key === "Escape" && convUi.open) closeChat(); });
   $("chatText").addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("chatForm").requestSubmit(); } });
@@ -936,7 +937,7 @@
     const KEY = "aline-ig-done"; let done = {}, items = [];
     try { done = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch {} };
-    const dm = it => "Oi, tudo bem? Aqui é a Aline, criadora de conteúdo UGC. Adoro o perfil da " + it.name + " e fiquei pensando em uns vídeos no estilo do dia a dia para vocês. Posso te mandar uma ideia? Meu portfólio: " + PORT;
+    const dm = it => it.intl ? "Hi! I'm Aline, a Brazilian UGC creator. I love " + it.name + " and I'd love to create authentic videos for your brand. I shoot in Brazil and can deliver in Portuguese or English. May I send you a quick idea? Portfolio: " + PORT : "Oi, tudo bem? Aqui é a Aline, criadora de conteúdo UGC. Adoro o perfil da " + it.name + " e fiquei pensando em uns vídeos no estilo do dia a dia para vocês. Posso te mandar uma ideia? Meu portfólio: " + PORT;
     function render() {
       const box = $("igList"); if (!items.length) { box.innerHTML = ""; return; }
       box.innerHTML = items.map((it, i) => '<div class="igc' + (done[it.handle] ? " done" : "") + '"><b>' + esc(it.name) + '</b> <span class="muted">@' + esc(it.handle) + '</span><div class="why">🔥 ' + esc(it.why || "já trabalha com criadores") + '</div><div class="igrow"><a class="ig1" target="_blank" rel="noopener" href="https://www.instagram.com/' + encodeURIComponent(it.handle) + '/">Abrir Instagram</a><button class="ig2" type="button" data-cp="' + i + '">Copiar mensagem</button><button class="ig3" type="button" data-dn="' + i + '">' + (done[it.handle] ? "Desmarcar" : "Já mandei ✓") + '</button></div>' + (it.site ? '<div class="muted" style="margin-top:8px"><a target="_blank" rel="noopener" href="' + esc(it.site) + '">site da marca</a></div>' : "") + '</div>').join("");
@@ -948,15 +949,29 @@
     });
     $("igChips").addEventListener("click", ev => { const b = ev.target.closest("[data-kw]"); if (b) $("igKeyword").value = b.dataset.kw; });
     $("igForm").addEventListener("submit", async ev => {
-      ev.preventDefault(); const b = $("igStart"); b.disabled = true; b.textContent = "Procurando… (até 1 minuto)"; $("igError").textContent = "";
+      ev.preventDefault(); const b = $("igStart"); b.disabled = true; b.textContent = "Procurando… (uns 40 segundos)"; $("igError").textContent = "";
       try {
         const seg = $("igKeyword").value.trim(), have = items.map(x => x.handle);
-        const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 20, exclude: [...have, ...Object.keys(done)] });
+        const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 30, intl: $("igIntl").checked, exclude: [...have, ...Object.keys(done)] });
         items = items.concat(out.items || []); render();
         if (!(out.items || []).length) $("igError").textContent = "Não achei marcas novas agora. Tente outro tipo de marca.";
       } catch (e) { if (!(e instanceof LoginRequired)) $("igError").textContent = e.message; }
       finally { b.disabled = false; b.textContent = "📸 Buscar no Instagram"; }
     });
+  })();
+
+  // Links externos sempre abrem em outra aba (assim o app nunca fica preso sem botão de voltar).
+  document.addEventListener("click", ev => {
+    const l = ev.target.closest && ev.target.closest("a[href]"); if (!l) return;
+    let u; try { u = new URL(l.href, location.href); } catch { return; }
+    if (u.origin !== location.origin && /^https?:$/.test(u.protocol)) { l.target = "_blank"; l.rel = "noopener noreferrer"; }
+  }, true);
+  // Botão "← Voltar ao início" em todas as telas que não são o início.
+  (function () {
+    const b = document.getElementById("backHome"); if (!b) return;
+    b.addEventListener("click", () => { const t = document.querySelector('#tabs [data-tab="whatsapp"]'); if (t) t.click(); window.scrollTo(0, 0); });
+    const upd = () => { const cur = document.querySelector("#tabs button.on"); b.hidden = !cur || cur.dataset.tab === "whatsapp"; };
+    document.getElementById("tabs").addEventListener("click", () => setTimeout(upd, 0)); upd(); setInterval(upd, 700);
   })();
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
