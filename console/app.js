@@ -445,7 +445,21 @@
   });
 
   // ---------- buscas ----------
+  const isUgcJob = j => String(j.name || "").startsWith("UGC · ");
+  function renderUgcJobs(all) {
+    const items = all.filter(isUgcJob), root = $("ugcJobs");
+    if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda."; return; }
+    root.className = "";
+    root.innerHTML = items.map(j => {
+      const s = j.summary || {}, id = String(j.id), n = Number(s.places || 0), done = j.status === "completed" || j.status === "done";
+      return '<div class="job"><div class="jobtop"><strong>' + esc(String(j.name || id).replace(/^UGC · /, "")) + '</strong><span class="pill">' + esc(statusLabel(j.status)) + "</span></div>" +
+        '<small class="muted">' + n + " empresas encontradas" + (done ? "" : " · buscando, pode fechar o app") + "</small>" +
+        (n > 0 ? '<button class="btn bigbtn" data-ugcqueue="' + esc(id) + '">Mandar proposta para todas</button>' : "") + "</div>";
+    }).join("");
+  }
   function renderJobs(items) {
+    renderUgcJobs(items);
+    items = items.filter(j => !isUgcJob(j));
     const root = $("jobs");
     if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda. Faça a primeira."; return; }
     root.className = "";
@@ -571,11 +585,12 @@
       $("waLog").innerHTML = rows ? '<table class="ptable"><tr><th align="left">Quando</th><th align="left">Lugar</th><th align="left">O que aconteceu</th></tr>' + rows + "</table>" : "Nenhum envio ainda.";
       $("waSentToday").textContent = w.count + "/" + w.dailyLimit;
       $("waReplies").textContent = (w.recent || []).filter(r => r.result === "resposta_auto").length;
-      $("waQueue").textContent = w.queue || 0;
+      const ugcMode = app.mode === "ugc", qUgc = w.queueUgc || 0, qMode = ugcMode ? qUgc : (w.queue || 0) - qUgc;
+      $("waQueue").textContent = qMode;
       app.queued = new Set(w.queuedKeys || []);
       const ni = w.nextInfo || { text: "" };
-      $("waQueueInfo").innerHTML = w.queue ? "<b>" + esc(ni.text.charAt(0).toUpperCase() + ni.text.slice(1)) + ".</b> Sai um por vez, das " + w.startHour + "h às " + w.endHour + "h, até " + w.dailyLimit + " por dia." : "Fila vazia. Para disparar, vá na aba Lugares, filtre e clique em \"Disparo automático para os lugares filtrados\".";
-      $("waQueueList").innerHTML = (w.queueNext || []).map(n => "<li>" + esc(n) + "</li>").join("") + (w.queue > (w.queueNext || []).length ? '<li class="muted">e mais ' + (w.queue - w.queueNext.length) + "…</li>" : "");
+      $("waQueueInfo").innerHTML = qMode ? "<b>" + esc(ni.text.charAt(0).toUpperCase() + ni.text.slice(1)) + ".</b> Sai um por vez, das " + w.startHour + "h às " + w.endHour + "h, até " + w.dailyLimit + " por dia." : "Fila vazia. " + (ugcMode ? "Toque em Buscar empresas, faça uma busca e mande a proposta." : "Para disparar, vá na aba Lugares, filtre e clique em \"Disparo automático para os lugares filtrados\".");
+      { const names = (w.queueNext || []).filter((n, i) => ((w.queueCamp || [])[i] === "ugc") === ugcMode); $("waQueueList").innerHTML = names.slice(0, 30).map(n => "<li>" + esc(n) + "</li>").join("") + (qMode > names.slice(0, 30).length ? '<li class="muted">e mais ' + (qMode - names.slice(0, 30).length) + "…</li>" : ""); }
       const hotN = (w.convs || []).filter(c => ["pronto_para_fechar", "interessado", "precisa_humano"].includes(c.status)).length;
       $("statusBar").innerHTML =
         '<span class="' + (w.state === "open" ? "good" : "bad") + '">Chip: <b>' + (w.state === "open" ? "conectado" : "desconectado") + "</b></span>" +
@@ -702,7 +717,7 @@
       "</div></div>";
   }
   function renderConvs(w) {
-    const all = (w.convs || []).slice().sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
+    const all = (w.convs || []).filter(c => (c.campaign === "ugc") === (app.mode === "ugc")).slice().sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
     convUi.list = all;
     const groups = { interessados: [], responderam: [], aguardando: [] };
     all.forEach(c => groups[convGroup(c)].push(c));
@@ -713,10 +728,11 @@
     const tabs = [["interessados", "Interessados"], ["responderam", "Responderam"], ["aguardando", "Não responderam"], ["todas", "Todas"]];
     $("convTabs").innerHTML = tabs.map(([k, l]) => '<button type="button" data-cf="' + k + '" class="' + (convUi.filter === k ? "on" : "") + '">' + l + "<i>" + (k === "todas" ? all.length : groups[k].length) + "</i></button>").join("");
     const shown = convUi.filter === "todas" ? all : groups[convUi.filter];
+    const T = t => app.mode === "ugc" ? t.replace(/hotéis/g, "empresas").replace(/hotel/g, "empresa") : t;
     const empty = { interessados: "Nenhum interessado ainda. Quando um hotel demonstrar interesse, aparece aqui.", responderam: "Nenhum hotel respondeu ainda.", aguardando: "Todo mundo que recebeu a mensagem já respondeu.", todas: "Nenhuma conversa ainda." };
-    $("waConvs").innerHTML = shown.length ? shown.map(c => convRow(c, false)).join("") : '<div class="muted" style="padding:10px 8px">' + empty[convUi.filter] + "</div>";
+    $("waConvs").innerHTML = shown.length ? shown.map(c => convRow(c, false)).join("") : '<div class="muted" style="padding:10px 8px">' + T(empty[convUi.filter]) + "</div>";
     $("waDone").innerHTML = "";
-    $("waHotList").innerHTML = groups.interessados.length ? groups.interessados.map(c => convRow(c, true)).join("") : '<div class="muted">Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.</div>';
+    $("waHotList").innerHTML = groups.interessados.length ? groups.interessados.map(c => convRow(c, true)).join("") : '<div class="muted">' + T("Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.") + "</div>";
     if (convUi.open) refreshChatHead();
   }
   $("convTabs").addEventListener("click", ev => {
@@ -885,10 +901,43 @@
   });
 
   // ---------- abas ----------
+  // ---------- modos: Hotéis | UGC da Aline ----------
+  app.mode = "hotel";
+  try { if (localStorage.getItem("hp_mode") === "ugc") app.mode = "ugc"; } catch {}
+  function applyMode() {
+    document.body.classList.toggle("mode-ugc", app.mode === "ugc");
+    document.querySelectorAll("#modebar button").forEach(b => b.classList.toggle("on", b.dataset.mode === app.mode));
+    const cur = document.querySelector("#tabs button.on");
+    if (!cur || cur.classList.contains(app.mode === "ugc" ? "only-hotel" : "only-ugc")) showTab("whatsapp");
+    if (app.wa && app.wa.convs) { renderConvs(app.wa); waRefresh(); }
+  }
+  $("modebar").addEventListener("click", ev => { const b = ev.target.closest("button[data-mode]"); if (!b) return; app.mode = b.dataset.mode; try { localStorage.setItem("hp_mode", app.mode); } catch {} applyMode(); window.scrollTo(0, 0); });
+  $("ugcChips").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { $("ugcKeyword").value = b.textContent; $("ugcKeyword").focus(); } });
+  $("ugcForm").addEventListener("submit", async ev => {
+    ev.preventDefault(); $("ugcError").textContent = ""; const btn = $("ugcStart"); btn.disabled = true; btn.textContent = "Buscando…";
+    try {
+      const j = await postJson("/api/mapreach", { action: "start", tag: "ugc", keyword: $("ugcKeyword").value, city: $("ugcCity").value, radius_km: 25, max_minutes: 10 });
+      $("ugcError").textContent = "Busca iniciada. Em uns 10 minutos aparece o botão para mandar a proposta. Pode fechar o app.";
+      await refresh(); for (const id of (j.ids || [j.id])) poll(id);
+    } catch (e) { if (!(e instanceof LoginRequired)) $("ugcError").textContent = e.message; }
+    finally { btn.disabled = false; btn.textContent = "Buscar empresas"; }
+  });
+  $("ugcJobs").addEventListener("click", async ev => {
+    const b = ev.target.closest("button[data-ugcqueue]"); if (!b) return; const id = b.dataset.ugcqueue;
+    try {
+      let arr = leadCache.get(id);
+      if (!arr) { const data = await api("/api/mapreach?id=" + encodeURIComponent(id) + "&download=json"); arr = Array.isArray(data) ? data : (data.leads || data.results || []); leadCache.set(id, arr); }
+      if (!confirm("Mandar a proposta de vídeos UGC (a partir de R$ 200) para as empresas desta busca?\n\nO sistema manda sozinho, uma por vez, com áudio na sua voz e o seu Instagram. Quem não tem WhatsApp ou já foi contatado fica de fora. As propostas saem antes dos hotéis.")) return;
+      b.disabled = true;
+      const out = await postJson("/api/whatsapp", { action: "queue-add", leads: arr, campaign: "ugc" });
+      alert(out.added + " empresas entraram na fila e vão receber a proposta aos poucos.\nFicaram de fora: " + (out.skipped.semTelefone + out.skipped.jaContatado + out.skipped.jaEnviado) + " (sem telefone ou já contatadas).");
+      b.disabled = false; showTab("whatsapp"); waRefresh();
+    } catch (e) { b.disabled = false; if (!(e instanceof LoginRequired)) alert(e.message); }
+  });
   function showTab(name) {
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
     document.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
-    const titles = { whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
+    const titles = { ugcbusca: ["Buscar empresas", "Ache empresas e mande a proposta de vídeos UGC."], whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
     const t = titles[name] || ["", ""];
     $("pageTitle").textContent = t[0]; $("pageSub").textContent = t[1];
     try { localStorage.setItem("hp_tab", name); } catch {}
@@ -925,7 +974,7 @@
     places.loading = true;
     try {
       const data = await api("/api/mapreach");
-      const jobs = Array.isArray(data) ? data : (data.jobs || []);
+      const jobs = (Array.isArray(data) ? data : (data.jobs || [])).filter(j => !isUgcJob(j));
       places.jobs = jobs;
       const sel = $("fJob"), cur = sel.value;
       sel.innerHTML = '<option value="">Todas as buscas</option>' + jobs.map(j => '<option value="' + esc(j.id) + '">' + esc(j.name || j.id) + " (" + Number((j.summary || {}).places || 0) + ")</option>").join("");
@@ -1064,6 +1113,7 @@
       let tab = "lugares";
       try { tab = localStorage.getItem("hp_tab") || "lugares"; } catch {}
       showTab(document.querySelector('[data-pane="' + tab + '"]') ? tab : "lugares");
+      applyMode();
       await Promise.all([health(), refresh(), waRefresh()]);
       loadPlaces(false).then(() => app.wa && renderConvs(app.wa)).catch(() => {});
       if (!timer) timer = setInterval(() => { health(); refresh(); waRefresh(); }, 15000);

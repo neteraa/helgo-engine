@@ -162,11 +162,12 @@ const wa = {
     return out;
   },
   // Fila do disparo automático
-  async queueAdd(items) {
+  async queueAdd(items, front) {
     let added = 0;
-    for (const it of items) {
+    // front: entram na frente da fila (campanha UGC), mantendo a ordem entre si.
+    for (const it of front ? items.slice().reverse() : items) {
       if (Number(await command(["SADD", PREFIX + "wa:queued", it.key])) === 1) {
-        await command(["RPUSH", PREFIX + "wa:queue", JSON.stringify(it)]);
+        await command([front ? "LPUSH" : "RPUSH", PREFIX + "wa:queue", JSON.stringify(it)]);
         added++;
       }
     }

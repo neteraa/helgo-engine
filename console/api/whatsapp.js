@@ -37,12 +37,12 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(150), store.wa.queueLen(), store.wa.queuePeek(100)]);
+      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(150), store.wa.queueLen(), store.wa.queuePeek(500)]);
       let usageData = null;
       try { usageData = await store.getUsage(); } catch {}
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], place: c.place || null, campaign: c.campaign || "", status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.slice(0, 100).map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queueCamp: queueNext.slice(0, 100).map(q => q.campaign || ""), queueUgc: queueNext.filter(q => q.campaign === "ugc").length, queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], place: c.place || null, campaign: c.campaign || "", status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -104,7 +104,7 @@ module.exports = async (req, res) => {
         if (await store.wa.alreadySent(target.number)) { skipped.jaEnviado++; continue; }
         items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString(), ...(body.campaign === "ugc" ? { campaign: "ugc" } : {}) });
       }
-      const added = await store.wa.queueAdd(items);
+      const added = await store.wa.queueAdd(items, body.campaign === "ugc");
       return res.status(200).json({ added, already: items.length - added, skipped, queue: await store.wa.queueLen() });
     }
     if (body.action === "queue-clear") {
