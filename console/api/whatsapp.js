@@ -111,6 +111,26 @@ module.exports = async (req, res) => {
       const added = await store.wa.queueAdd(items, body.campaign === "ugc");
       return res.status(200).json({ added, already: items.length - added, skipped, queue: await store.wa.queueLen() });
     }
+    // Lista de sites colada pela Aline (lojas online): lê o contato público de cada site.
+    if (body.action === "import-sites") {
+      const site = require("../lib/site.js");
+      const urls = [...new Set(String(body.text || "").split(/[\s,;]+/).map(x => x.trim()).filter(Boolean).map(x => /^https?:\/\//i.test(x) ? x : "https://" + x.replace(/^www\./i, "www.")).filter(x => /^https?:\/\/[^\s/]+\.[a-z]{2,}/i.test(x)))].slice(0, 30);
+      if (!urls.length) return res.status(400).json({ error: "Cole um ou mais endereços de site, um por linha." });
+      const leads = [], noContact = [];
+      for (let i = 0; i < urls.length; i += 5) {
+        await Promise.all(urls.slice(i, i + 5).map(async u => {
+          const page = await site.fetchSiteHtml(u);
+          if (!page) { noContact.push(u); return; }
+          const c = site.contactsFromHtml(page.html);
+          const nums = c.whatsapp.concat(c.phones);
+          const host = new URL(page.url).hostname.replace(/^www\./, "");
+          const lead = { name: c.name || host, category: "Loja online", website: page.url, phone: nums[0] || "", websitePhones: nums.slice(1), description: c.description, socials: c.instagram.map(h => "https://www.instagram.com/" + h + "/"), city: "", state: "", address: host };
+          if (!shared.whatsappTarget(lead)) { noContact.push(u); return; }
+          leads.push(lead);
+        }));
+      }
+      return res.status(200).json({ leads, noContact });
+    }
     if (body.action === "queue-clear") {
       await store.wa.queueClear();
       return res.status(200).json({ queue: 0 });

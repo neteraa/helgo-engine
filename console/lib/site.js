@@ -110,4 +110,34 @@ async function fetchSiteSummary(rawUrl) {
   return null;
 }
 
-module.exports = { fetchSiteSummary, isPrivateIP, assertPublicUrl, extract };
+// HTML bruto (limitado) de uma página pública, com as mesmas proteções.
+async function fetchSiteHtml(rawUrl) {
+  let url = rawUrl;
+  try {
+    for (let i = 0; i <= MAX_REDIRECTS; i++) {
+      const u = await assertPublicUrl(url);
+      const r = await fetch(u.href, { redirect: "manual", headers: { "User-Agent": "HelgoProspector/1.0 (+leitura de pagina publica)", Accept: "text/html" }, signal: AbortSignal.timeout(8000) });
+      if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { url = new URL(r.headers.get("location"), u).href; continue; }
+      if (!r.ok || !/html/i.test(r.headers.get("content-type") || "")) return null;
+      return { html: await readLimited(r), url: u.href };
+    }
+  } catch { return null; }
+  return null;
+}
+
+// Contatos públicos que aparecem no site: WhatsApp (wa.me), telefones e Instagram.
+function contactsFromHtml(html) {
+  const wa = new Set(), tel = new Set(), ig = new Set();
+  let m;
+  const reWa = /(?:wa\.me\/|(?:api|web)\.whatsapp\.com\/send\/?\?[^"'\s>]*?phone=)\+?(\d{10,13})/gi;
+  while ((m = reWa.exec(html))) wa.add(m[1]);
+  const reTel = /href=["']tel:([+\d\s().-]{8,20})/gi;
+  while ((m = reTel.exec(html))) tel.add(m[1].replace(/[^\d+]/g, ""));
+  const reIg = /instagram\.com\/([A-Za-z0-9._]{2,30})/gi;
+  while ((m = reIg.exec(html))) { const h = m[1].replace(/\.$/, ""); if (!/^(p|reel|reels|explore|accounts|share|stories|tv|about|developer)$/i.test(h)) ig.add(h); }
+  const s = extract(html);
+  const site = meta(html, "og:site_name");
+  return { whatsapp: [...wa].slice(0, 3), phones: [...tel].slice(0, 3), instagram: [...ig].slice(0, 2), name: (site || s.title.split(/\s[-|–—·]\s/)[0] || "").trim().slice(0, 120), description: s.description };
+}
+
+module.exports = { fetchSiteHtml, contactsFromHtml, fetchSiteSummary, isPrivateIP, assertPublicUrl, extract };

@@ -446,7 +446,7 @@
 
   // ---------- buscas ----------
   const isUgcJob = j => String(j.name || "").startsWith("UGC · ");
-  const ugcUi = { open: new Set(), off: new Set(), seen: new Set() };
+  const ugcUi = { open: new Set(), off: new Set(), seen: new Set(), imports: [] };
   const UGC_DAY = 25;
   function ugcTitle(name) {
     const t = String(name).replace(/^UGC · /, ""), i = t.lastIndexOf(" — ");
@@ -477,7 +477,7 @@
     return (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l) && !ugcUi.off.has(S.leadKey(l)));
   }
   function renderUgcJobs(all) {
-    const items = all.filter(isUgcJob), root = $("ugcJobs");
+    const items = (ugcUi.imports || []).concat(all.filter(isUgcJob)), root = $("ugcJobs");
     if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda."; return; }
     root.className = "";
     for (const j of items) {
@@ -960,6 +960,7 @@
     finally { btn.disabled = false; btn.textContent = "Buscar empresas"; }
   });
   async function ugcLoad(id, force) {
+    if (String(id).startsWith("imp-")) { if (!ugcUi.seen.has(id)) { ugcUi.seen.add(id); let n = 0; for (const l of leadCache.get(id) || []) if (++n > UGC_DAY) ugcUi.off.add(S.leadKey(l)); } return leadCache.get(id); }
     if (force || !leadCache.has(id)) { const data = await api("/api/mapreach?id=" + encodeURIComponent(id) + "&download=json"); leadCache.set(id, Array.isArray(data) ? data : (data.leads || data.results || [])); }
     if (!ugcUi.seen.has(id)) {
       ugcUi.seen.add(id);
@@ -989,6 +990,18 @@
         '<div class="bchips"><span class="hot">🔥 ' + m.hot + ' querem conversar</span><span class="ok">💬 ' + m.replied + ' responderam</span><span>⏳ ' + noReply + ' sem resposta</span><span>🕓 ' + m.queue + ' na fila</span></div></div>';
     }).join("");
   }
+  $("ugcImportBtn").addEventListener("click", async () => {
+    const btn = $("ugcImportBtn"), msg = $("ugcImportMsg"); btn.disabled = true; msg.textContent = "Lendo os sites…";
+    try {
+      const out = await postJson("/api/whatsapp", { action: "import-sites", text: $("ugcSites").value });
+      if (!out.leads.length) { msg.textContent = "Não achei WhatsApp publicado nesses sites. Tente outros ou procure o contato no Instagram."; return; }
+      const id = "imp-" + Date.now();
+      leadCache.set(id, out.leads); ugcUi.open.add(id);
+      ugcUi.imports.unshift({ id, name: "UGC · Lojas online (lista de sites) — " + new Date().toLocaleDateString("pt-BR"), status: "completed", summary: { places: out.leads.length } });
+      await ugcLoad(id); renderUgcJobs([]);
+      msg.textContent = out.leads.length + " lojas com WhatsApp." + (out.noContact.length ? " " + out.noContact.length + " sem WhatsApp no site ficaram de fora." : "");
+    } catch (e) { if (!(e instanceof LoginRequired)) msg.textContent = e.message; } finally { btn.disabled = false; }
+  });
   $("ugcJobs").addEventListener("change", ev => {
     const c = ev.target.closest("input[data-ugckey]"); if (!c) return;
     if (c.checked) ugcUi.off.delete(c.dataset.ugckey); else ugcUi.off.add(c.dataset.ugckey);

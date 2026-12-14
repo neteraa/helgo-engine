@@ -846,6 +846,8 @@ test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", a
       res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "send-now" } }), res);
       assert.equal(res.statusCode, 200);
       assert.ok(res.body.sent || res.body.skipped || res.body.followup || res.body.error);
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "import-sites", text: "   " } }), res);
+      assert.equal(res.statusCode, 400);
       // Resposta escrita no painel: sai pelo chip, entra na conversa e a IA sai.
       sent.length = 0;
       await wa(mockReq({ method: "POST", cookie, body: { action: "conv-auto", key: c.key, on: true } }), mockRes());
