@@ -73,19 +73,23 @@ module.exports = async (req, res) => {
       if (!jid) return res.status(422).json({ error: "Esse número não tem WhatsApp." });
       const messages = require("../lib/messages.js");
       const terms = shared.cleanTerms((await store.getTerms()) || {});
-      const lead = { name: "Pousada Teste", category: "Pousada", city: "Itapeva" };
+      const ugc = body.campaign === "ugc";
+      const lead = ugc ? { name: "Loja Teste", category: "Loja de decoração", city: "Itapeva" } : { name: "Pousada Teste", category: "Pousada", city: "Itapeva" };
       let text;
-      try { text = messages.aiConfigured() ? (await messages.generateWithClaude(lead, terms, null)).whatsapp : messages.templateMessages(lead, terms).whatsapp; }
-      catch { text = messages.templateMessages(lead, terms).whatsapp; }
-      text = "[TESTE] Responda como se fosse a pousada para ver o atendimento automático.\n\n" + text;
-      const audioOut = await maybeAudio(jid, lead.name);
+      if (ugc) text = await require("../lib/ugc.js").messageFor(lead, null, messages);
+      else {
+        try { text = messages.aiConfigured() ? (await messages.generateWithClaude(lead, terms, null)).whatsapp : messages.templateMessages(lead, terms).whatsapp; }
+        catch { text = messages.templateMessages(lead, terms).whatsapp; }
+      }
+      text = (ugc ? "[TESTE UGC] Responda como se fosse a dona da loja para ver o atendimento da Aline.\n\n" : "[TESTE] Responda como se fosse a pousada para ver o atendimento automático.\n\n") + text;
+      const audioOut = await maybeAudio(jid, lead.name, ugc ? "ugc" : undefined);
       const id = await evo.sendText(jid, text, audioOut.audio ? 4000 : 0);
       const key = "teste:" + jid;
       const at = new Date().toISOString();
       await store.wa.markOurs(id);
       await store.wa.mapNumber(jid, key);
       if (jid !== bp.e164) await store.wa.mapNumber(bp.e164, key);
-      await store.wa.setConv(key, { name: "Teste (" + jid + ")", number: jid, auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: at, messages: [{ from: "nos", text, at }] });
+      await store.wa.setConv(key, { name: "Teste (" + jid + ")", number: jid, ...(ugc ? { campaign: "ugc" } : {}), auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: at, messages: [{ from: "nos", text, at }] });
       await store.wa.log({ at, key, name: "Teste", number: jid, result: "teste" });
       return res.status(200).json({ ok: true, text, audio: audioOut.audio, audioError: audioOut.audioError, script: audioOut.script });
     }
