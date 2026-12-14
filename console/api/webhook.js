@@ -133,9 +133,11 @@ async function replyWithAI(key, conv, msg) {
 
 async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
-  if (notifyNumber() && msg.number === notifyNumber()) return "número da equipe";
-  if (!(await store.wa.firstTime(msg.id))) return "repetida";
   let key = await store.wa.keyForNumber(msg.number);
+  const isTest = Boolean(key && key.startsWith("teste:"));
+  // O número da equipe só é atendido quando é um teste de envio feito pelo painel.
+  if (notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
+  if (!(await store.wa.firstTime(msg.id))) return "repetida";
   if (!key) {
     // O chip é só para a prospecção: quem escrever primeiro também é atendido
     // (WA_REPLY_ALL=off volta a responder só os números que contatamos).
@@ -179,7 +181,7 @@ async function handle(msg) {
     const [auto, st] = await Promise.all([store.wa.autoEnabled(), store.wa.state(new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }))]);
     let why = "";
     if (!auto) why = "respostas automáticas desligadas";
-    else if (st.paused) why = "envios pausados";
+    else if (st.paused && !String(key).startsWith("teste:")) why = "envios pausados";
     else if (!conv.auto) why = "conversa com uma pessoa";
     else if (!process.env.ANTHROPIC_API_KEY) why = "sem chave da IA";
     else if (!replyHoursOk()) why = "fora do horário de resposta";
