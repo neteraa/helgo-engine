@@ -208,9 +208,9 @@ input,select,textarea{font-size:16px!important}
 :root{--accent:#10b981;--accent-d:#059669;--accent-l:#d1fae5;--r:18px}
 body{background:linear-gradient(180deg,#f0fdf9,#f8fafc 40%)}
 .panel,.box{border-radius:20px}
-.quick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
-.quick .q{border:0;border-radius:20px;padding:20px 10px;font:inherit;font-size:17px;font-weight:700;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 6px 16px #0f172a22}
-.quick .q span{font-size:30px}.q1{background:linear-gradient(135deg,#10b981,#059669)}.q2{background:linear-gradient(135deg,#6366f1,#4338ca)}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.quick .q{border:0;border-radius:20px;padding:18px 4px;font:inherit;font-size:14.5px;font-weight:700;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 6px 16px #0f172a22}
+.quick .q span{font-size:30px}.q1{background:linear-gradient(135deg,#10b981,#059669)}.q2{background:linear-gradient(135deg,#6366f1,#4338ca)}.q3{background:linear-gradient(135deg,#f43f5e,#a855f7)}
 .quick .q:active{transform:scale(.97)}
 .metrics.four .metric{border:0;color:#fff;border-radius:18px}.metrics.four .metric span{color:#ffffffd9;font-weight:600}
 .metrics.four .metric:nth-child(1){background:linear-gradient(135deg,#10b981,#059669)}.metrics.four .metric:nth-child(2){background:linear-gradient(135deg,#38bdf8,#0284c7)}.metrics.four .metric:nth-child(3){background:linear-gradient(135deg,#a78bfa,#7c3aed)}.metrics.four .metric:nth-child(4){background:linear-gradient(135deg,#fb923c,#ea580c)}
@@ -267,7 +267,7 @@ body{background:linear-gradient(180deg,#f0fdf9,#f8fafc 40%)}
 <div id="waAutoInfo" class="muted" style="margin-top:8px"></div>
 <div id="waQr" style="margin-top:10px"></div></section>
 <section class="panel" id="waPanel" data-pane="whatsapp"><div class="jobtop"><h2>Hoje <span class="pill" id="waStatus">verificando…</span></h2><button class="link" id="waRefresh" type="button">Atualizar</button></div>
-<div class="quick only-ugc"><button type="button" class="q q1" data-go="ugcbusca"><span>🔎</span>Buscar empresas</button><button type="button" class="q q2" data-go="#convBoxAnchor"><span>💬</span>Conversas</button></div>
+<div class="quick only-ugc"><button type="button" class="q q1" data-go="ugcbusca"><span>🔎</span>Buscar empresas</button><button type="button" class="q q3" data-go="igbusca"><span>📸</span>Instagram</button><button type="button" class="q q2" data-go="#convBoxAnchor"><span>💬</span>Conversas</button></div>
 <div class="metrics four"><div class="metric"><b id="waSentToday">0</b><span>ENVIADAS HOJE</span></div><div class="metric"><b id="waQueue">0</b><span>NA FILA</span></div><div class="metric"><b id="waReplies">0</b><span>RESPONDERAM</span></div><div class="metric"><b id="waHot">0</b><span>INTERESSADOS</span></div></div>
 <div class="box hotbox"><h3>Precisam de você</h3><div id="waHotList"><div class="muted">Nada por enquanto.</div></div></div>
 <span id="convBoxAnchor"></span>
