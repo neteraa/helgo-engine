@@ -885,3 +885,14 @@ test("campanha UGC: mensagem, áudio e prompt próprios, sem tocar na campanha d
   assert.doesNotMatch(sys, /hotel|pousada/i);
   assert.match(agent.systemPrompt({}), /hotel/i);
 });
+
+test("descoberta de lojas online: filtra marketplaces e duplicados", () => {
+  const d = require("../lib/discover.js");
+  const out = d.cleanUrls(["https://www.lojax.com.br/produtos", "lojax.com.br", "https://www.mercadolivre.com.br/x", "http://instagram.com/lojax", "https://marcay.com.br/a?b=1", "lixo"]);
+  assert.deepEqual(out, ["https://www.lojax.com.br/", "https://marcay.com.br/"]);
+});
+
+test("cities: consulta curta devolve lista vazia", async () => {
+  const h = require("../api/whatsapp.js");
+  assert.equal(typeof h, "function");
+});

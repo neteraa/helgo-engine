@@ -28,6 +28,18 @@ function nextInfo(st, cfg, queue, state) {
   return { text: "próximo envio nos próximos minutos", ok: true };
 }
 
+
+const norm = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+let CITIES = null;
+async function loadCities() {
+  if (CITIES) return CITIES;
+  const r = await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/municipios?orderBy=nome", { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error("ibge");
+  const list = await r.json();
+  CITIES = list.map(m => { const uf = (((m.microrregiao || {}).mesorregiao || {}).UF || (m["regiao-imediata"] || {})["regiao-intermediaria"]?.UF || {}).sigla || ""; return { n: norm(m.nome), label: m.nome + (uf ? ", " + uf : "") + ", Brasil" }; });
+  return CITIES;
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!auth.requireAuth(req, res)) return;
@@ -112,6 +124,32 @@ module.exports = async (req, res) => {
       return res.status(200).json({ added, already: items.length - added, skipped, queue: await store.wa.queueLen() });
     }
     // Lista de sites colada pela Aline (lojas online): lê o contato público de cada site.
+    if (body.action === "cities") {
+      const q = norm(body.q).trim();
+      if (q.length < 2) return res.status(200).json({ cities: [] });
+      try {
+        const all = await loadCities();
+        const starts = [], has = [];
+        for (const c of all) { const n = c.n; if (n.startsWith(q)) starts.push(c.label); else if (n.includes(q)) has.push(c.label); if (starts.length >= 8) break; }
+        return res.status(200).json({ cities: starts.concat(has).slice(0, 8) });
+      } catch { return res.status(200).json({ cities: [] }); }
+    }
+    if (body.action === "discover-online") {
+      const d = require("../lib/discover.js");
+      if (!require("../lib/messages.js").aiConfigured()) return res.status(400).json({ error: "A IA não está configurada." });
+      try {
+        const urls = await d.discoverOnline(body.segment, body.count, Array.isArray(body.exclude) ? body.exclude.map(String) : []);
+        return res.status(200).json({ urls });
+      } catch (e) { return res.status(502).json({ error: "Não consegui procurar lojas online agora. Tente de novo em instantes." }); }
+    }
+    if (body.action === "ugc-classify") {
+      const d = require("../lib/discover.js");
+      if (!require("../lib/messages.js").aiConfigured()) return res.status(200).json({ items: [] });
+      try {
+        const leads = (Array.isArray(body.leads) ? body.leads : []).slice(0, 80);
+        return res.status(200).json({ items: await d.classify(body.segment, leads) });
+      } catch { return res.status(200).json({ items: [] }); }
+    }
     if (body.action === "import-sites") {
       const site = require("../lib/site.js");
       const urls = [...new Set(String(body.text || "").split(/[\s,;]+/).map(x => x.trim()).filter(Boolean).map(x => /^https?:\/\//i.test(x) ? x : "https://" + x.replace(/^www\./i, "www.")).filter(x => /^https?:\/\/[^\s/]+\.[a-z]{2,}/i.test(x)))].slice(0, 30);
