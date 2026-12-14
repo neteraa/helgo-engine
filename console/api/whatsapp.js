@@ -37,7 +37,7 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(30), store.wa.queueLen(), store.wa.queuePeek(100)]);
+      const [state, st, recent, auto, convs, queue, queueNext] = await Promise.all([evo.connectionState(), store.wa.state(sender.today()), store.wa.recent(40), store.wa.autoEnabled(), store.wa.recentConvs(150), store.wa.queueLen(), store.wa.queuePeek(100)]);
       let usageData = null;
       try { usageData = await store.getUsage(); } catch {}
       let webhook = false;
@@ -120,6 +120,33 @@ module.exports = async (req, res) => {
         conv.auto = true; conv.alert = false;
         const result = await require("./webhook.js").replyWithAI(key, conv, { number: conv.number, transcribed: false });
         return res.status(200).json({ ok: true, result });
+      } finally { await store.wa.unlockConv(key); }
+    }
+    if (body.action === "conv-get") {
+      const key = String(body.key || "").slice(0, 300);
+      const conv = key && await store.wa.getConv(key);
+      if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
+      return res.status(200).json({ key, name: conv.name || "", number: conv.number || "", status: conv.status, auto: Boolean(conv.auto), resumo: conv.resumo || "", decisor: conv.decisor || "", proximo: conv.proximo || "", temperatura: conv.temperatura || "", indicacoes: conv.indicacoes || [], messages: (conv.messages || []).slice(-200) });
+    }
+    // Resposta escrita por vocês no painel: sai pelo chip e a IA sai da conversa.
+    if (body.action === "conv-send") {
+      const key = String(body.key || "").slice(0, 300);
+      const text = String(body.text || "").trim();
+      if (!text || text.length > 2000) return res.status(400).json({ error: "Escreva a mensagem (até 2000 caracteres)." });
+      const conv = key && await store.wa.getConv(key);
+      if (!conv || !conv.number) return res.status(404).json({ error: "Conversa não encontrada." });
+      if (!(await store.wa.lockConv(key, 30))) return res.status(429).json({ error: "A IA está respondendo essa conversa agora. Tente de novo em alguns segundos." });
+      try {
+        const id = await evo.sendText(conv.number, text);
+        await store.wa.markOurs(id);
+        const fresh = (await store.wa.getConv(key)) || conv;
+        fresh.messages = fresh.messages || [];
+        fresh.messages.push({ from: "nos", text, at: new Date().toISOString(), human: true });
+        fresh.auto = false; fresh.alert = false;
+        if (fresh.status === "aguardando") fresh.status = "conversando";
+        fresh.updatedAt = new Date().toISOString();
+        await store.wa.setConv(key, fresh);
+        return res.status(200).json({ ok: true });
       } finally { await store.wa.unlockConv(key); }
     }
     if (body.action === "conv-ack") {

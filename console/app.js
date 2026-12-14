@@ -646,28 +646,126 @@
     if (!w.aiReplies) notes.push("Falta a chave da IA (ANTHROPIC_API_KEY) na Vercel: sem ela nada é respondido automaticamente.");
     notes.push("Se você responder um hotel pelo celular, a IA sai daquela conversa.");
     $("waAutoInfo").textContent = notes.join(" ");
-    const convs = (w.convs || []).filter(c => c.status !== "aguardando");
-    const waiting = (w.convs || []).length - convs.length;
-    const item = (c, showNext) => {
-      const last = (c.last || []).map(m => '<div class="msgline"><b>' + (m.from === "hotel" ? "Hotel" : (m.auto ? "IA" : "Nós")) + ":</b> " + esc(m.text) + "</div>").join("");
-      return '<div class="conv"><div class="top"><strong>' + esc(c.name || c.key) + (c.number ? ' <span class="muted">+' + esc(c.number) + "</span>" : "") + '</strong><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span></div>" +
-        (c.resumo ? '<div class="muted">' + esc(c.resumo) + "</div>" : "") +
-        (c.status === "retomar_depois" && c.proximo ? '<div class="ok">' + esc(c.proximo) + "</div>" : "") +
-        (c.temperatura ? '<div class="muted">Chance de fechar: ' + ({ quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[c.temperatura] || c.temperatura) + "</div>" : "") +
-        (c.decisor ? '<div class="muted"><b>Quem decide:</b> ' + esc(c.decisor) + "</div>" : "") +
-        (showNext && c.proximo ? '<div class="warn">' + esc(c.proximo) + "</div>" : "") +
-        (c.indicacoes && c.indicacoes.length ? '<div class="ok">Indicou: ' + c.indicacoes.map(esc).join(", ") + "</div>" : "") +
-        "<details><summary>ver mensagens</summary>" + last + '<div class="actions"><button data-conv-reply="' + esc(c.key) + '">Responder agora com IA</button><button data-conv-auto="' + esc(c.key) + '" data-on="' + (c.auto ? "0" : "1") + '">' + (c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA") + "</button></div></details></div>";
-    };
-    const hot = convs.filter(c => ["pronto_para_fechar", "interessado", "precisa_humano"].includes(c.status));
-    renderBigAlert(convs.filter(c => c.alert));
-    const live = convs.filter(c => c.status === "conversando" || c.status === "retomar_depois");
-    const done = convs.filter(c => !hot.includes(c) && !live.includes(c));
-    $("waHotList").innerHTML = hot.length ? hot.map(c => item(c, true)).join("") + '<div class="muted" style="margin-top:6px">Responda pelo WhatsApp do chip. Quando você responde, a IA sai da conversa.</div>' : '<div class="muted">Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.</div>';
-    $("waConvs").innerHTML = live.length ? live.map(c => item(c, false)).join("") : '<div class="muted">Nenhuma conversa em andamento.</div>';
-    $("waDone").innerHTML = (waiting ? '<div class="muted" style="margin-top:8px">' + waiting + " hotéis receberam a mensagem e ainda não responderam.</div>" : "") +
-      (done.length ? '<details style="margin-top:8px"><summary>Encerradas (' + done.length + ")</summary>" + done.map(c => item(c, true)).join("") + "</details>" : "");
+    renderConvs(w);
   }
+
+  // ---------- conversas e chat ----------
+  const HOT = ["pronto_para_fechar", "interessado", "precisa_humano"];
+  const convUi = { filter: "", list: [], open: null, timer: null, last: "" };
+  function convGroup(c) { return HOT.includes(c.status) ? "interessados" : c.status === "aguardando" ? "aguardando" : "responderam"; }
+  function ago(iso) {
+    const t = Date.parse(iso || ""); if (!t) return "";
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return "agora"; if (m < 60) return m + " min"; if (m < 1440) return Math.round(m / 60) + " h";
+    return new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  }
+  function initials(n) { return (String(n || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(w => w.length > 2 || /\d/.test(w)).slice(0, 2).map(w => w[0]).join("") || "?").toUpperCase(); }
+  function convRow(c, extra) {
+    const lastM = (c.last || []).slice(-1)[0];
+    const who = lastM ? (lastM.from === "hotel" ? "" : (lastM.auto ? "IA: " : "Você: ")) : "";
+    const temp = { quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[c.temperatura] || "";
+    return '<div class="crow" data-open-conv="' + esc(c.key) + '"><div class="avatar">' + esc(initials(c.name)) + '</div><div class="cmain">' +
+      '<div class="cline"><span class="cname">' + esc(c.name || ("+" + c.number)) + '</span><span class="ctime">' + esc(ago(c.updatedAt)) + "</span></div>" +
+      '<div class="clast">' + (lastM ? esc(who + lastM.text) : "Mensagem enviada, sem resposta ainda") + "</div>" +
+      '<div class="cmeta"><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span>" + (temp ? "<span>" + temp + "</span>" : "") +
+      (c.status !== "aguardando" && !c.auto ? '<span class="ai-off">IA fora</span>' : "") + "</div>" +
+      (extra && c.resumo ? '<div class="muted" style="margin-top:6px">' + esc(c.resumo) + "</div>" : "") +
+      (extra && c.decisor ? '<div class="muted"><b>Quem decide:</b> ' + esc(c.decisor) + "</div>" : "") +
+      (extra && c.proximo ? '<div class="warn">' + esc(c.proximo) + "</div>" : "") +
+      (c.indicacoes && c.indicacoes.length ? '<div class="ok" style="margin-top:4px">Indicou: ' + c.indicacoes.map(esc).join(", ") + "</div>" : "") +
+      "</div></div>";
+  }
+  function renderConvs(w) {
+    const all = (w.convs || []).slice().sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
+    convUi.list = all;
+    const groups = { interessados: [], responderam: [], aguardando: [] };
+    all.forEach(c => groups[convGroup(c)].push(c));
+    $("waReplies").textContent = groups.interessados.length + groups.responderam.length;
+    $("waHot").textContent = groups.interessados.length;
+    renderBigAlert(all.filter(c => c.alert));
+    if (!convUi.filter) convUi.filter = groups.interessados.length ? "interessados" : "responderam";
+    const tabs = [["interessados", "Interessados"], ["responderam", "Responderam"], ["aguardando", "Não responderam"], ["todas", "Todas"]];
+    $("convTabs").innerHTML = tabs.map(([k, l]) => '<button type="button" data-cf="' + k + '" class="' + (convUi.filter === k ? "on" : "") + '">' + l + "<i>" + (k === "todas" ? all.length : groups[k].length) + "</i></button>").join("");
+    const shown = convUi.filter === "todas" ? all : groups[convUi.filter];
+    const empty = { interessados: "Nenhum interessado ainda. Quando um hotel demonstrar interesse, aparece aqui.", responderam: "Nenhum hotel respondeu ainda.", aguardando: "Todo mundo que recebeu a mensagem já respondeu.", todas: "Nenhuma conversa ainda." };
+    $("waConvs").innerHTML = shown.length ? shown.map(c => convRow(c, false)).join("") : '<div class="muted" style="padding:10px 8px">' + empty[convUi.filter] + "</div>";
+    $("waDone").innerHTML = "";
+    $("waHotList").innerHTML = groups.interessados.length ? groups.interessados.map(c => convRow(c, true)).join("") : '<div class="muted">Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.</div>';
+    if (convUi.open) refreshChatHead();
+  }
+  $("convTabs").addEventListener("click", ev => {
+    const b = ev.target.closest("button[data-cf]"); if (!b) return;
+    convUi.filter = b.dataset.cf; renderConvs(app.wa || {});
+  });
+  document.addEventListener("click", ev => {
+    const r = ev.target.closest("[data-open-conv]"); if (r) openChat(r.dataset.openConv);
+  });
+  function refreshChatHead() {
+    const c = convUi.list.find(x => x.key === convUi.open) || convUi.cur || {};
+    $("chatName").textContent = c.name || ("+" + (c.number || ""));
+    $("chatSub").innerHTML = (c.number ? "+" + esc(c.number) + " · " : "") + '<span class="st ' + esc(c.status || "") + '">' + esc(CONV_STATUS[c.status] || c.status || "") + "</span>";
+    $("chatAuto").textContent = c.auto ? "Tirar a IA desta conversa" : "Devolver para a IA";
+    $("chatAuto").dataset.on = c.auto ? "0" : "1";
+    $("chatAiNote").textContent = c.auto ? "A IA está respondendo esta conversa. Se você escrever aqui, ela sai e você assume." : "Você está no controle: a IA não responde esta conversa.";
+  }
+  async function loadChat(scroll) {
+    if (!convUi.open) return;
+    try {
+      const d = await postJson("/api/whatsapp", { action: "conv-get", key: convUi.open });
+      convUi.cur = d;
+      const box = $("chatMsgs");
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      const sig = d.messages.length + "|" + (d.messages.slice(-1)[0] || {}).at;
+      if (sig !== convUi.last) {
+        convUi.last = sig;
+        let day = "";
+        box.innerHTML = d.messages.length ? d.messages.map(m => {
+          const dt = new Date(m.at || 0), dd = dt.toLocaleDateString("pt-BR");
+          const sep = dd !== day ? (day = dd, '<div class="daysep">' + dd + "</div>") : "";
+          const us = m.from !== "hotel";
+          return sep + '<div class="bub ' + (us ? "us" : "them") + '">' + esc(m.text) + '<span class="who">' + (us ? (m.auto ? "IA · " : m.human ? "Você · " : "") : "") + dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "</span></div>";
+        }).join("") : '<div class="daysep">Sem mensagens ainda</div>';
+        if (scroll || atBottom) box.scrollTop = box.scrollHeight;
+      }
+      $("chatInfo").innerHTML = [d.resumo ? "<b>Resumo:</b> " + esc(d.resumo) : "", d.decisor ? "<b>Quem decide:</b> " + esc(d.decisor) : "", d.proximo ? "<b>Próximo passo:</b> " + esc(d.proximo) : "", d.indicacoes && d.indicacoes.length ? "<b>Indicou:</b> " + d.indicacoes.map(esc).join(", ") : ""].filter(Boolean).join("<br>");
+      const li = convUi.list.find(x => x.key === convUi.open); if (li) { li.auto = d.auto; li.status = d.status; }
+      refreshChatHead();
+    } catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
+  }
+  function openChat(key) {
+    convUi.open = key; convUi.last = ""; convUi.cur = null;
+    $("chatMsgs").innerHTML = '<div class="daysep">Carregando…</div>'; $("chatInfo").innerHTML = ""; $("chatErr").textContent = "";
+    $("chat").hidden = false; $("chatBack").hidden = false;
+    refreshChatHead(); loadChat(true);
+    clearInterval(convUi.timer); convUi.timer = setInterval(() => loadChat(false), 5000);
+    setTimeout(() => $("chatText").focus(), 50);
+  }
+  function closeChat() { convUi.open = null; clearInterval(convUi.timer); $("chat").hidden = true; $("chatBack").hidden = true; }
+  $("chatClose").addEventListener("click", closeChat);
+  $("chatBack").addEventListener("click", closeChat);
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape" && convUi.open) closeChat(); });
+  $("chatText").addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("chatForm").requestSubmit(); } });
+  $("chatForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const text = $("chatText").value.trim(); if (!text || !convUi.open) return;
+    $("chatSend").disabled = true; $("chatErr").textContent = "";
+    try {
+      await postJson("/api/whatsapp", { action: "conv-send", key: convUi.open, text });
+      $("chatText").value = "";
+      await loadChat(true); waRefresh();
+    } catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
+    finally { $("chatSend").disabled = false; }
+  });
+  $("chatAi").addEventListener("click", async () => {
+    const b = $("chatAi"); b.disabled = true; b.textContent = "A IA está escrevendo…"; $("chatErr").textContent = "";
+    try { await postJson("/api/whatsapp", { action: "conv-reply", key: convUi.open }); await loadChat(true); waRefresh(); }
+    catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
+    finally { b.disabled = false; b.textContent = "Responder agora com IA"; }
+  });
+  $("chatAuto").addEventListener("click", async () => {
+    try { await postJson("/api/whatsapp", { action: "conv-auto", key: convUi.open, on: $("chatAuto").dataset.on === "1" }); await loadChat(false); waRefresh(); }
+    catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
+  });
   $("waAuto").addEventListener("click", async () => {
     $("waError").textContent = "";
     try {

@@ -149,8 +149,10 @@ const wa = {
   },
   async recentConvs(n) {
     const keys = (await command(["ZREVRANGE", PREFIX + "wa:convs", "0", String(n - 1)])) || [];
+    if (!keys.length) return [];
+    const vals = (await command(["MGET", ...keys.map(k => PREFIX + "wa:conv:" + k)])) || [];
     const out = [];
-    for (const k of keys) { const c = await this.getConv(k); if (c) out.push({ key: k, ...c }); }
+    keys.forEach((k, i) => { const c = parse(vals[i], null); if (c) out.push({ key: k, ...c }); });
     return out;
   },
   // Fila do disparo automático

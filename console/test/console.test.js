@@ -243,6 +243,7 @@ function fakeUpstash() {
     let result = null;
     switch (cmd) {
       case "GET": result = kv.has(k) ? kv.get(k) : null; break;
+      case "MGET": result = [k, ...a].map(x => kv.has(x) ? kv.get(x) : null); break;
       case "SET": if (a.includes("NX") && kv.has(k)) result = null; else { kv.set(k, a[0]); result = "OK"; } break;
       case "DEL": kv.delete(k); sets.delete(k); lists.delete(k); result = 1; break;
       case "INCR": kv.set(k, String(Number(kv.get(k) || 0) + 1)); result = Number(kv.get(k)); break;
@@ -827,6 +828,22 @@ test("pronto para fechar: alerta grande, aviso no WhatsApp da equipe, IA sai", a
       await wa(mockReq({ method: "POST", cookie, body: { action: "conv-ack", key: c.key } }), mockRes());
       res = mockRes(); await wa(mockReq({ cookie }), res);
       assert.equal(res.body.convs.find(x => x.key === c.key).alert, false);
+      // Resposta escrita no painel: sai pelo chip, entra na conversa e a IA sai.
+      sent.length = 0;
+      await wa(mockReq({ method: "POST", cookie, body: { action: "conv-auto", key: c.key, on: true } }), mockRes());
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "conv-send", key: c.key, text: "Oi Marcos, aqui é o Neto! Podemos ir dia 20?" } }), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].number, "551591234567");
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "conv-get", key: c.key } }), res);
+      assert.equal(res.body.auto, false);
+      assert.equal(res.body.messages.at(-1).text, "Oi Marcos, aqui é o Neto! Podemos ir dia 20?");
+      assert.equal(res.body.messages.at(-1).human, true);
+      res = mockRes(); await hook(mockReq({ method: "POST", query: { token: evo.webhookToken() }, body: { event: "messages.upsert", data: { key: { id: "N1", remoteJid: "551591234567@s.whatsapp.net", fromMe: true }, message: { conversation: "Oi Marcos, aqui é o Neto! Podemos ir dia 20?" } } } }), res);
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "conv-get", key: c.key } }), res);
+      assert.equal(res.body.messages.filter(m => /Podemos ir dia 20/.test(m.text)).length, 1);
+      res = mockRes(); await wa(mockReq({ method: "POST", cookie, body: { action: "conv-send", key: c.key, text: "  " } }), res);
+      assert.equal(res.statusCode, 400);
     });
   } finally {
     evoServer.close(); aiServer.close(); kvServer.close();
