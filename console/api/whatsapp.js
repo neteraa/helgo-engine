@@ -164,6 +164,14 @@ module.exports = async (req, res) => {
         return res.status(200).json({ items });
       } catch (e) { return res.status(502).json({ error: "Não consegui procurar marcas que usam UGC agora. Tente de novo em instantes." }); }
     }
+    if (body.action === "discover-instagram") {
+      const d = require("../lib/discover.js");
+      if (!require("../lib/messages.js").aiConfigured()) return res.status(400).json({ error: "A IA não está configurada." });
+      try {
+        const items = await d.discoverInstagram(body.segment, body.count, Array.isArray(body.exclude) ? body.exclude.map(String) : []);
+        return res.status(200).json({ items });
+      } catch (e) { return res.status(502).json({ error: "Não consegui procurar no Instagram agora. Tente de novo em instantes." }); }
+    }
     if (body.action === "ugc-signals") {
       // Lê o site de cada empresa (até 8 por chamada) e diz se ela já trabalha com criadores/UGC.
       const site = require("../lib/site.js");

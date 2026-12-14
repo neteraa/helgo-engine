@@ -929,6 +929,35 @@
     if (!app.wa || !app.wa.queue) return;
     try { const r = await fetch("/api/dispatch", { method: "POST" }).then(x => x.json()); if (r.sent) waRefresh(); } catch {}
   }, 60000);
+
+  // ===== Instagram: marcas que usam UGC (só leitura na web; a mensagem é enviada pela própria Aline no Instagram) =====
+  (function () {
+    const PORT = "https://squirrel-8qr6x4.my.canva.site/alinegirardi-ugc";
+    const KEY = "aline-ig-done"; let done = {}, items = [];
+    try { done = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch {} };
+    const dm = it => "Oi, tudo bem? Aqui é a Aline, criadora de conteúdo UGC. Adoro o perfil da " + it.name + " e fiquei pensando em uns vídeos no estilo do dia a dia para vocês. Posso te mandar uma ideia? Meu portfólio: " + PORT;
+    function render() {
+      const box = $("igList"); if (!items.length) { box.innerHTML = ""; return; }
+      box.innerHTML = items.map((it, i) => '<div class="igc' + (done[it.handle] ? " done" : "") + '"><b>' + esc(it.name) + '</b> <span class="muted">@' + esc(it.handle) + '</span><div class="why">🔥 ' + esc(it.why || "já trabalha com criadores") + '</div><div class="igrow"><a class="ig1" target="_blank" rel="noopener" href="https://www.instagram.com/' + encodeURIComponent(it.handle) + '/">Abrir Instagram</a><button class="ig2" type="button" data-cp="' + i + '">Copiar mensagem</button><button class="ig3" type="button" data-dn="' + i + '">' + (done[it.handle] ? "Desmarcar" : "Já mandei ✓") + '</button></div>' + (it.site ? '<div class="muted" style="margin-top:8px"><a target="_blank" rel="noopener" href="' + esc(it.site) + '">site da marca</a></div>' : "") + '</div>').join("");
+    }
+    $("igList").addEventListener("click", async ev => {
+      const c = ev.target.closest("[data-cp]"), d = ev.target.closest("[data-dn]");
+      if (c) { const it = items[Number(c.dataset.cp)]; try { await navigator.clipboard.writeText(dm(it)); c.textContent = "Copiada ✓"; } catch { c.textContent = "Segure e copie"; window.prompt("Copie a mensagem:", dm(it)); } setTimeout(() => { c.textContent = "Copiar mensagem"; }, 2000); }
+      if (d) { const it = items[Number(d.dataset.dn)]; if (done[it.handle]) delete done[it.handle]; else done[it.handle] = 1; save(); render(); }
+    });
+    $("igChips").addEventListener("click", ev => { const b = ev.target.closest("[data-kw]"); if (b) $("igKeyword").value = b.dataset.kw; });
+    $("igForm").addEventListener("submit", async ev => {
+      ev.preventDefault(); const b = $("igStart"); b.disabled = true; b.textContent = "Procurando… (até 1 minuto)"; $("igError").textContent = "";
+      try {
+        const seg = $("igKeyword").value.trim(), have = items.map(x => x.handle);
+        const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 20, exclude: [...have, ...Object.keys(done)] });
+        items = items.concat(out.items || []); render();
+        if (!(out.items || []).length) $("igError").textContent = "Não achei marcas novas agora. Tente outro tipo de marca.";
+      } catch (e) { if (!(e instanceof LoginRequired)) $("igError").textContent = e.message; }
+      finally { b.disabled = false; b.textContent = "📸 Buscar no Instagram"; }
+    });
+  })();
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
@@ -1153,7 +1182,7 @@
   function showTab(name) {
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
     document.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
-    const titles = { ugcbusca: ["Buscar empresas", "Ache empresas e mande a proposta de vídeos UGC."], whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
+    const titles = { igbusca: ["Instagram", "Marcas que já usam UGC, com o perfil de cada uma."], ugcbusca: ["Buscar empresas", "Ache empresas e mande a proposta de vídeos UGC."], whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
     const t = titles[name] || ["", ""];
     $("pageTitle").textContent = t[0]; $("pageSub").textContent = t[1];
     try { localStorage.setItem("hp_tab", name); } catch {}
