@@ -448,6 +448,8 @@
   const isUgcJob = j => String(j.name || "").startsWith("UGC · ");
   const ugcUi = { open: new Set(), off: new Set(), seen: new Set(), imports: [], fit: {}, seg: {}, known: {}, limits: {}, hot: {}, whys: {}, scanned: new Set() };
   const UGC_DAY = 25;
+  const dayLimit = () => (app.wa && app.wa.dailyLimit) || UGC_DAY;
+  const todayN = id => Math.min(ugcSelected(id).length, dayLimit());
   function ugcTitle(name) {
     const t = String(name).replace(/^UGC · /, ""), i = t.lastIndexOf(" — ");
     if (i < 0) return t;
@@ -461,7 +463,7 @@
     const rank = r => !r.ok ? 0 : (ugcUi.fit[r.key] && !ugcUi.fit[r.key].fit) || ugcUi.known[r.key] ? 1 : hotOf(r.l) ? 3 : 2;
     const rows = arr.filter(l => l && S.leadName(l)).map(l => ({ l, key: S.leadKey(l), ok: Boolean(S.whatsappTarget(l)) })).sort((a, b) => rank(b) - rank(a));
     if (!rows.length) return '<div class="muted">Nenhuma empresa ainda.</div>';
-    return '<div class="ucount muted" style="margin:8px 0">' + ugcCount(id) + '</div><div class="ulist">' + rows.map(({ l, key, ok }) => {
+    return '<div class="ucount howsend">' + ugcCount(id) + '</div><div class="ulist">' + rows.map(({ l, key, ok }) => {
       const ig = S.instagramProfile(l), site = S.safeUrl(l.website), map = S.safeUrl(l.mapsUrl);
       const where = [l.address, l.city && !String(l.address || "").includes(l.city) ? l.city : "", l.state].filter(Boolean).join(", ");
       const ft = ugcUi.fit[key], unfit = ok && ft && !ft.fit, kn = ok && ugcUi.known[key];
@@ -473,9 +475,10 @@
     }).join("") + "</div>";
   }
   function ugcCount(id) {
-    const n = ugcSelected(id).length;
-    if (n > UGC_DAY) return n + " empresas escolhidas. O envio sai " + UGC_DAY + " por dia, então leva " + Math.ceil(n / UGC_DAY) + " dias, para o WhatsApp não bloquear.";
-    return n + " empresas escolhidas" + (n === UGC_DAY ? " (o ideal por dia)" : "");
+    const n = ugcSelected(id).length, lim = dayLimit();
+    const when = " Envio das " + (($("sendFrom") || {}).value || 9) + "h às " + (($("sendTo") || {}).value || 20) + "h.";
+    if (n > lim) return "Marcadas: " + n + ". Hoje vão só as " + lim + " primeiras (o limite do dia, para o WhatsApp não bloquear). As outras ficam para outro dia." + when;
+    return "Hoje vão " + n + " empresas" + (n === lim ? " (o limite do dia)" : "") + "." + when;
   }
   function ugcSelected(id) {
     return (leadCache.get(id) || []).filter(l => l && S.leadName(l) && S.whatsappTarget(l) && !ugcUi.off.has(S.leadKey(l))).sort((a, b) => Number(Boolean(hotOf(b))) - Number(Boolean(hotOf(a))));
@@ -493,11 +496,11 @@
     const card = j => {
       const s = j.summary || {}, id = String(j.id), n = Number(s.places || 0), done = j.status === "completed" || j.status === "done", open = ugcUi.open.has(id);
       const title = ugcTitle(j.name || id).replace(/^Lojas online: /, "").replace(/^🔥 Marcas que já usam UGC: /, "").replace(/ \(até \d+\)/, "").replace(/ \(A IA não está configurada\.\)/, "");
-      const sub = done ? n + " empresas" + (leadCache.get(id) ? " · " + ugcSelected(id).length + " marcadas" : "") : id.startsWith("imp-") ? "Procurando e lendo os sites… " + n + " com WhatsApp até agora" : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez (uma busca por vez). Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "%)");
+      const sub = done ? n + " empresas" + (leadCache.get(id) ? " · " + todayN(id) + " para enviar hoje" : "") : id.startsWith("imp-") ? "Procurando e lendo os sites… " + n + " com WhatsApp até agora" : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez (uma busca por vez). Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "%)");
       const head = n > 0 ? '<button type="button" class="jobhead" data-ugcview="' + esc(id) + '"><span><b>' + esc(title) + "</b><small>" + esc(sub) + '</small></span><i>' + (open ? "▴" : "▾") + "</i></button>" : '<div class="jobhead"><span><b>' + esc(title) + "</b><small>" + esc(sub) + "</small></span></div>";
       return '<div class="job ujob" data-ujob="' + esc(id) + '">' + head +
-        (open ? '<div id="ul-' + esc(id) + '">' + ugcRows(id) + "</div>" : "") +
-        (open && n > 0 ? '<button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">📤 Mandar proposta' + (leadCache.get(id) ? " para as " + ugcSelected(id).length + " marcadas" : "") + "</button>" : "") + "</div>";
+        (open && n > 0 ? '<div class="sendtop"><button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">📤 Mandar proposta' + (leadCache.get(id) ? " para " + todayN(id) + " empresas" : "") + "</button></div>" : "") +
+        (open ? '<div id="ul-' + esc(id) + '">' + ugcRows(id) + "</div>" : "") + "</div>";
     };
     root.innerHTML = groups.map(([k, label]) => { const g = items.filter(j => kind(j) === k); return g.length ? '<h3 class="grouph">' + label + ' <span class="muted">' + g.length + "</span></h3>" + g.map(card).join("") : ""; }).join("");
   }
@@ -1119,7 +1122,7 @@
       try {
         const out = await postJson("/api/whatsapp", { action: "ugc-signals", urls: chunk.map(l => S.safeUrl(l.website)) });
         for (const l of chunk) { const sg = out.signals && out.signals[S.safeUrl(l.website)]; if (sg) ugcUi.hot[S.leadKey(l)] = sg; }
-        const box = $("ul-" + id); if (box) { const sc = box.scrollTop; box.innerHTML = ugcRows(id); const q = document.querySelector('[data-ugcqueue="' + id + '"]'); if (q) q.textContent = "Mandar proposta para as " + ugcSelected(id).length + " empresas"; }
+        const box = $("ul-" + id); if (box) { const sc = box.scrollTop; box.innerHTML = ugcRows(id); const q = document.querySelector('[data-ugcqueue="' + id + '"]'); if (q) q.textContent = "📤 Mandar proposta para " + todayN(id) + " empresas"; }
       } catch (e) { if (e instanceof LoginRequired) return; }
     }
   }
@@ -1189,6 +1192,8 @@
         for (const it of (out.items || [])) { const l = cand[it.i]; if (l) ugcUi.fit[S.leadKey(l)] = { fit: it.fit, why: it.why }; }
       } catch (e) { if (e instanceof LoginRequired) throw e; }
       for (const l of cand) { const k = S.leadKey(l), f = ugcUi.fit[k]; if ((f && !f.fit) || ugcUi.known[k]) ugcUi.off.add(k); }
+      // Só as 25 melhores (com 🔥 primeiro) já vêm marcadas; as demais ficam desmarcadas para outro dia.
+      ugcSelected(id).slice(dayLimit()).forEach(l => ugcUi.off.add(S.leadKey(l)));
     }
     return leadCache.get(id);
   }
@@ -1238,7 +1243,7 @@
     const c = ev.target.closest("input[data-ugckey]"); if (!c) return;
     if (c.checked) ugcUi.off.delete(c.dataset.ugckey); else ugcUi.off.add(c.dataset.ugckey);
     const job = c.closest("[data-ujob]"); const q = job && job.querySelector("[data-ugcqueue]");
-    if (q) q.textContent = "Mandar proposta para as " + ugcSelected(job.dataset.ujob).length + " empresas";
+    if (q) q.textContent = "📤 Mandar proposta para " + todayN(job.dataset.ujob) + " empresas";
     const cnt = job.querySelector(".ucount"); if (cnt) cnt.textContent = ugcCount(job.dataset.ujob);
   });
   $("ugcJobs").addEventListener("click", async ev => {
@@ -1251,7 +1256,7 @@
     const b = ev.target.closest("button[data-ugcqueue]"); if (!b) return; const id = b.dataset.ugcqueue;
     try {
       await ugcLoad(id, true);
-      const chosen = ugcUi.open.has(id) ? ugcSelected(id) : leadCache.get(id);
+      const chosen = (ugcUi.open.has(id) ? ugcSelected(id) : (leadCache.get(id) || [])).slice(0, dayLimit());
       if (!chosen.length) { alert("Nenhuma empresa selecionada."); return; }
       const from = Number($("sendFrom").value), to = Number($("sendTo").value);
       if (!(to > from)) { alert("O horário de envio precisa terminar depois de começar. Ajuste em “Horário de hoje”."); return; }
