@@ -96,4 +96,20 @@ function audioScript(name) {
   return "Oi, tudo bem? Aqui é a Aline, criadora de conteúdo. Te chamei porque as pessoas se conectam muito mais com um vídeo gravado por uma pessoa comum, como eu, do que com uma propaganda pronta. Eu faço esses vídeos para marcas, mostrando os produtos da " + n + " de um jeito natural. É o que chamam de UGC. Eu não prometo venda, mas o vídeo chama mais atenção e aproxima o público da marca, e isso pode virar mais vendas, mais seguidores, o que a " + n + " estiver buscando. Já fiz isso para mais de cento e oitenta marcas, e os pacotes começam a partir de duzentos reais. Te mandei o meu Instagram e o meu portfólio aqui embaixo. Posso montar uma proposta pra " + n + "?";
 }
 
-module.exports = { OFFER, PRICE_FROM, INSTAGRAM_URL, SIGNATURE, REPLY_RULES, SYSTEM_PROMPT, OUTPUT_SCHEMA, template, messageFor, audioScript };
+// Só para comparar modelos (não envia nada): gera a primeira mensagem com o modelo e esforço pedidos e devolve o texto e o custo.
+async function compareFirst(lead, model, effort) {
+  const messages = require("./messages.js"), Anthropic = require("@anthropic-ai/sdk");
+  const client = new Anthropic({ timeout: 50000, maxRetries: 0 });
+  const content = "Dados públicos da empresa (JSON):\n<dados_empresa>\n" + JSON.stringify(messages.leadFacts(lead), null, 2) + "\n</dados_empresa>\n\nNão foi possível ler o site; escreva uma mensagem simples, sem supor o que a empresa vende além da categoria.\n\nEscreva a mensagem.";
+  const t0 = Date.now();
+  const r = await client.beta.messages.create({
+    model, max_tokens: 4000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+    output_config: { effort, format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
+    system: SYSTEM_PROMPT, messages: [{ role: "user", content }]
+  });
+  const usd = require("./usage.js").costMicros(r.model, r.usage) / 1e6;
+  const out = JSON.parse(r.content.filter(b => b.type === "text").map(b => b.text).join(""));
+  return { model: r.model, effort, ms: Date.now() - t0, usd, tokensOut: (r.usage || {}).output_tokens, text: out.whatsapp };
+}
+
+module.exports = { compareFirst, OFFER, PRICE_FROM, INSTAGRAM_URL, SIGNATURE, REPLY_RULES, SYSTEM_PROMPT, OUTPUT_SCHEMA, template, messageFor, audioScript };

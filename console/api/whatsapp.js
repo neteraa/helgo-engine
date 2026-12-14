@@ -172,6 +172,12 @@ module.exports = async (req, res) => {
         return res.status(200).json({ items });
       } catch (e) { return res.status(502).json({ error: "Não consegui procurar no Instagram agora. Tente de novo em instantes." }); }
     }
+    if (body.action === "ugc-compare") {
+      const ugc = require("../lib/ugc.js");
+      const lead = { name: String(body.name || "Casa Aurora Decor").slice(0, 80), category: String(body.category || "Loja de decoração").slice(0, 60), city: "São Paulo" };
+      try { return res.status(200).json({ r: await ugc.compareFirst(lead, String(body.model || "").slice(0, 40), body.effort === "low" ? "low" : "medium") }); }
+      catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 160) }); }
+    }
     if (body.action === "ugc-signals") {
       // Lê o site de cada empresa (até 8 por chamada) e diz se ela já trabalha com criadores/UGC.
       const site = require("../lib/site.js");
