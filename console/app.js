@@ -453,7 +453,7 @@
     root.innerHTML = items.map(j => {
       const s = j.summary || {}, id = String(j.id), n = Number(s.places || 0), done = j.status === "completed" || j.status === "done";
       return '<div class="job"><div class="jobtop"><strong>' + esc(String(j.name || id).replace(/^UGC · /, "")) + '</strong><span class="pill">' + esc(statusLabel(j.status)) + "</span></div>" +
-        '<small class="muted">' + n + " empresas encontradas" + (done ? "" : " · buscando, pode fechar o app") + "</small>" +
+        '<small class="muted">' + (done ? n + " empresas encontradas" : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez: o motor faz uma busca de cada vez. Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "% da cidade). Pode fechar o app.")) + "</small>" +
         (n > 0 ? '<button class="btn bigbtn" data-ugcqueue="' + esc(id) + '">Mandar proposta para todas</button>' : "") + "</div>";
     }).join("");
   }
@@ -912,7 +912,7 @@
     if (app.wa && app.wa.convs) { renderConvs(app.wa); waRefresh(); }
   }
   $("modebar").addEventListener("click", ev => { const b = ev.target.closest("button[data-mode]"); if (!b) return; app.mode = b.dataset.mode; try { localStorage.setItem("hp_mode", app.mode); } catch {} applyMode(); window.scrollTo(0, 0); });
-  $("ugcChips").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { $("ugcKeyword").value = b.textContent; $("ugcKeyword").focus(); } });
+  $("ugcChips").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { $("ugcKeyword").value = b.dataset.kw || b.textContent; } });
   $("ugcForm").addEventListener("submit", async ev => {
     ev.preventDefault(); $("ugcError").textContent = ""; const btn = $("ugcStart"); btn.disabled = true; btn.textContent = "Buscando…";
     try {
