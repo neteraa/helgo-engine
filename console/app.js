@@ -762,6 +762,7 @@
   function renderConvs(w) {
     const all = (w.convs || []).filter(c => (c.campaign === "ugc") === (app.mode === "ugc")).slice().sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
     convUi.list = all;
+    try { window.__dispSync(w); } catch {}
     const groups = { interessados: [], responderam: [], aguardando: [] };
     all.forEach(c => groups[convGroup(c)].push(c));
     $("waReplies").textContent = groups.interessados.length + groups.responderam.length;
@@ -1014,6 +1015,22 @@
       finally { b.disabled = false; b.textContent = "📤 Mandar agora"; }
     });
   })();
+
+  // ===== Disparar mensagens: horário do dia, "Para enviar" e "Já enviadas" =====
+  (function () {
+    const opts = Array.from({ length: 25 }, (_, i) => '<option value="' + i + '">' + i + "h</option>").join("");
+    $("sendFrom").innerHTML = opts; $("sendTo").innerHTML = opts; $("sendFrom").value = "9"; $("sendTo").value = "20";
+    let touched = false; ["sendFrom", "sendTo"].forEach(id => $(id).addEventListener("change", () => { touched = true; }));
+    window.__dispSync = w => {
+      if (!touched && w && Number.isInteger(w.startHour) && Number.isInteger(w.endHour)) { $("sendFrom").value = String(w.startHour); $("sendTo").value = String(w.endHour); }
+      const g = (w && w.minGap) || 900, lim = (w && w.dailyLimit) || 25;
+      $("sendRule").textContent = "Até " + lim + " por dia, uma por vez, com " + Math.round(g / 60) + " a " + Math.round(g * 2 / 60) + " minutos entre elas, para o WhatsApp não bloquear." + (w && w.queue ? " Na fila agora: " + w.queue + "." : "");
+      const sent = (w.convs || []).filter(c => c.campaign === "ugc" && !String(c.key || "").startsWith("teste:")).sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
+      $("dispSentN").textContent = sent.length;
+      $("dispEnv").innerHTML = sent.length ? sent.map(c => '<div class="crow" data-open-conv="' + esc(c.key) + '"><div class="avatar">' + esc(initials(c.name)) + '</div><div class="cmain"><div class="cline"><span class="cname">' + esc(c.name || ("+" + c.number)) + '</span><span class="ctime">' + esc(ago(c.updatedAt)) + '</span></div><div class="cmeta"><span class="st ' + esc(c.status) + '">' + esc(c.status === "aguardando" ? "Enviada · sem resposta" : (CONV_STATUS[c.status] || c.status)) + "</span></div></div></div>").join("") : '<div class="muted" style="padding:12px 0">Nenhuma mensagem enviada ainda.</div>';
+    };
+    $("dispTabs").addEventListener("click", ev => { const b = ev.target.closest("[data-dt]"); if (!b) return; document.querySelectorAll("#dispTabs button").forEach(x => x.classList.toggle("on", x === b)); $("dispPara").hidden = b.dataset.dt !== "para"; $("dispEnv").hidden = b.dataset.dt !== "enviadas"; });
+  })();
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause", hotel: app.mode === "hotel" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
@@ -1084,7 +1101,7 @@
     ev.preventDefault(); $("ugcError").className = "error"; $("ugcError").textContent = ""; const btn = $("ugcStart"); btn.disabled = true; btn.textContent = "Buscando…";
     try {
       const j = await postJson("/api/mapreach", { action: "start", tag: "ugc", keyword: $("ugcKeyword").value, city: $("ugcCity").value, radius_km: 25, max_minutes: ({ 30: 6, 50: 9, 100: 15 })[$("ugcLimit").value] || 10, limit: Number($("ugcLimit").value) });
-      $("ugcError").className = "muted"; $("ugcError").textContent = "Busca iniciada. Em uns 10 minutos as empresas aparecem aqui embaixo. Pode fechar o app.";
+      $("ugcError").className = "muted"; $("ugcError").textContent = "Busca iniciada. Em uns 10 minutos as empresas aparecem em “Disparar mensagens”. Pode fechar o app.";
       await refresh(); for (const id of (j.ids || [j.id])) poll(id);
       if ($("ugcHot").checked) discoverOnline($("ugcKeyword").value, Number($("ugcLimit").value), true).catch(() => {});
       if ($("ugcOnline").checked) discoverOnline($("ugcKeyword").value, Number($("ugcLimit").value)).catch(() => {});
@@ -1234,7 +1251,10 @@
       await ugcLoad(id, true);
       const chosen = ugcUi.open.has(id) ? ugcSelected(id) : leadCache.get(id);
       if (!chosen.length) { alert("Nenhuma empresa selecionada."); return; }
-      if (!confirm("Mandar a sua proposta para " + chosen.length + " empresas?\n\nO sistema manda sozinho, uma por vez: um áudio na sua voz e depois o texto, com o seu Instagram. Você não precisa fazer mais nada. Quando alguém responder, aparece no Início.")) return;
+      const from = Number($("sendFrom").value), to = Number($("sendTo").value);
+      if (!(to > from)) { alert("O horário de envio precisa terminar depois de começar. Ajuste em “Horário de hoje”."); return; }
+      if (!confirm("Mandar a sua proposta para " + chosen.length + " empresas hoje, das " + from + "h às " + to + "h?\n\nO app manda uma por vez, com um intervalo entre elas, um áudio na sua voz e depois o texto. Só vão as empresas que você marcou: nada sai sozinho depois. Quando alguém responder, aparece no Início.")) return;
+      await postJson("/api/whatsapp", { action: "cfg-set", startHour: from, endHour: to });
       b.disabled = true;
       const jobName = ((leadCache.get("__names") || {})[id]) || ""; const out = await postJson("/api/whatsapp", { action: "queue-add", leads: chosen, campaign: "ugc", batch: { id, name: b.dataset.name || jobName } });
       if (out.added && app.wa && app.wa.paused) { try { await postJson("/api/whatsapp", { action: "resume" }); } catch {} }
@@ -1245,7 +1265,7 @@
   function showTab(name) {
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
     document.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === name));
-    const titles = { igbusca: ["Instagram", "Marcas que já usam UGC, com o perfil de cada uma."], ugcbusca: ["Buscar empresas", "Ache empresas e mande a proposta de vídeos UGC."], whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
+    const titles = { disparo: ["Disparar mensagens", "Escolha as empresas e o horário, e mande."], igbusca: ["Instagram", "Marcas que já usam UGC, com o perfil de cada uma."], ugcbusca: ["Buscar empresas", "Ache empresas e mande a proposta de vídeos UGC."], whatsapp: ["Início", "Disparos, conversas e quem precisa de vocês agora."], lugares: ["Lugares", "Hotéis e pousadas encontrados, com WhatsApp e Instagram."], busca: ["Nova busca", "Procure hospedagens numa cidade ou região."], condicoes: ["Configurações", "Condições da permuta e chip do WhatsApp."] };
     const t = titles[name] || ["", ""];
     $("pageTitle").textContent = t[0]; $("pageSub").textContent = t[1];
     try { localStorage.setItem("hp_tab", name); } catch {}
