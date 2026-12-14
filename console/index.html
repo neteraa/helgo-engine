@@ -151,6 +151,50 @@ details summary{cursor:pointer;font-weight:600}
 .grid,.cols,.msgs,.terms-grid{grid-template-columns:1fr}
 .metrics,.metrics.four{grid-template-columns:1fr 1fr}.filters{grid-template-columns:1fr 1fr}.ptable .hide-m{display:none}
 }
+.fsum{font-size:13px;color:var(--muted);margin:8px 0 2px;cursor:pointer}
+.grid>*,.cols>*,.panel,.box,.content,main{min-width:0}
+.content{overflow-x:clip}
+@media(max-width:900px){
+.cols{grid-template-columns:minmax(0,1fr)!important}
+.grid{grid-template-columns:minmax(0,1fr)}
+input,select,textarea{font-size:16px!important}
+.tabs button{min-height:40px;font-size:14px}
+.panel{padding:16px}.box{padding:14px}
+.topbar h1{font-size:20px}
+.metrics{gap:8px}.metric{padding:12px 14px}.metric b{font-size:24px}.metric span{font-size:11.5px}
+.filters #fText{grid-column:1/-1}
+.panel .metrics{grid-template-columns:repeat(3,1fr)}.panel .metric{padding:10px}.panel .metric b{font-size:22px}.panel .metric span{font-size:10.5px}
+.statusbar{flex-wrap:nowrap;overflow-x:auto;margin-left:-16px;margin-right:-16px;padding:0 16px 4px;scrollbar-width:none}.statusbar::-webkit-scrollbar{display:none}.statusbar span{white-space:nowrap;flex:none}
+.chatfoot .actions button{flex:1}
+.actions button,.actions a,.lead-actions a,.lead-actions button,.msg-actions a,.msg-actions button{padding:10px 14px;font-size:13.5px}
+.seg button{padding:9px 8px;font-size:12.5px}
+.crow{padding:12px 4px}
+.clist{max-height:none}
+#bigAlert .alert{padding:14px}#bigAlert .alert .row>div:last-child{width:100%}#bigAlert .alert button{flex:1;padding:11px}
+.chat{width:100vw;height:100vh;height:100dvh;border-left:0}
+.chatfoot{padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+.chatinfo{max-height:30vh;overflow:auto}
+.bub{max-width:88%}
+.sendbtn{padding:12px 16px}
+/* tabela de lugares vira cartões */
+.ptable,.ptable tbody{display:block;width:100%}.ptable thead{display:none}
+.ptable tr.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:13px 4px;border-bottom:1px solid var(--line2)}
+.ptable tr.row td{display:block;padding:0;border:0}
+.ptable tr.row td:nth-child(1){grid-column:1;grid-row:1}
+.ptable tr.row td:nth-child(5){grid-column:2;grid-row:1}
+.ptable tr.row td:nth-child(2),.ptable tr.row td:nth-child(3),.ptable tr.row td:nth-child(4),.ptable tr.row td:nth-child(6){grid-column:1/-1;font-size:13px}
+.ptable tr.row td:nth-child(2){color:var(--muted)}
+.ptable tr.row td:nth-child(3):before{content:"WhatsApp: ";color:var(--muted)}
+.ptable tr.row td:nth-child(4):before{content:"Instagram: ";color:var(--muted)}
+.ptable tr.row td:nth-child(6):before{content:"Chance: ";color:var(--muted)}
+.ptable td:empty{display:none!important}
+.ptable tr.row td:last-child:has(.nochance){display:none}
+.panel .metrics.four{grid-template-columns:1fr 1fr}.panel .metrics.four .metric{padding:12px 14px}.panel .metrics.four .metric b{font-size:24px}.panel .metrics.four .metric span{font-size:11.5px}
+.ptable .hide-m{display:block!important}
+.ptable tr:not(.row),.ptable tr:not(.row) td{display:block}
+.ptable td.detail{padding:8px 0 16px;background:transparent}
+.msgs{grid-template-columns:1fr}
+}
 @media(max-width:420px){.two{grid-template-columns:1fr}.metric b{font-size:22px}}
 </style></head><body>
 <div id="login"><form class="panel" id="loginForm"><div class="logo">H</div><h2>Helgo Prospector</h2><div class="muted">Entre com seu usuário e senha.</div><label for="username">Usuário</label><input id="username" autocomplete="username" autocapitalize="none" required><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required><button class="btn" id="loginBtn">Entrar</button><div class="error" id="loginError"></div></form></div>
@@ -162,10 +206,10 @@ details summary{cursor:pointer;font-weight:600}
 
 <section class="panel" data-pane="lugares"><div class="jobtop"><h2>Lugares encontrados</h2><button class="link" id="placesReload" type="button">Atualizar lista</button></div>
 <div class="metrics"><div class="metric"><b id="pTotal">0</b><span>LUGARES</span></div><div class="metric"><b id="pWa">0</b><span>COM WHATSAPP (CELULAR)</span></div><div class="metric"><b id="pDone">0</b><span>JÁ CONTATADOS</span></div></div>
-<div class="filters"><input id="fText" placeholder="Buscar por nome ou bairro"><select id="fUf"><option value="">Todos os estados</option></select><select id="fCity"><option value="">Todas as cidades</option></select><select id="fType"><option value="">Todos os tipos</option><option value="hotel">Hotel</option><option value="pousada">Pousada</option><option value="hotel fazenda">Hotel fazenda</option><option value="resort">Resort</option></select></div>
+<details id="filtersBox" open><summary class="fsum">Filtros</summary><div class="filters"><input id="fText" placeholder="Buscar por nome ou bairro"><select id="fUf"><option value="">Todos os estados</option></select><select id="fCity"><option value="">Todas as cidades</option></select><select id="fType"><option value="">Todos os tipos</option><option value="hotel">Hotel</option><option value="pousada">Pousada</option><option value="hotel fazenda">Hotel fazenda</option><option value="resort">Resort</option></select></div>
 <div class="filters"><select id="fWa"><option value="cel">WhatsApp: celular</option><option value="tel">WhatsApp: qualquer telefone</option><option value="sem">Sem WhatsApp</option><option value="">WhatsApp: todos</option></select><select id="fIg"><option value="">Instagram: todos</option><option value="com">Com Instagram</option><option value="sem">Sem Instagram</option></select><select id="fState"><option value="">Situação: todas</option><option value="novo">Ainda não contatados</option><option value="fila">Na fila do disparo</option><option value="contatado">Já contatados</option><option value="quente">Interessados / responderam</option></select><select id="fJob"><option value="">Todas as buscas</option></select></div>
 <div class="filters"><select id="fResp"><option value="">Resposta: todos</option><option value="sim">Responderam</option><option value="nao">Contatados que não responderam</option></select><select id="fTemp"><option value="">Chance de fechar: todas</option><option value="quente">🔥 Quente (alta chance)</option><option value="morno">🌤 Morno (avaliando)</option><option value="frio">❄️ Frio (baixa chance)</option></select></div>
-<div class="actions"><button type="button" id="fClear">Limpar filtros</button></div>
+<div class="actions"><button type="button" id="fClear">Limpar filtros</button></div></details>
 <div class="actions"><button id="queueFiltered" type="button">Disparo automático para os lugares filtrados</button><span class="muted" id="pCount"></span></div>
 <div style="overflow-x:auto;margin-top:8px"><table class="ptable"><thead><tr><th>Lugar</th><th class="hide-m">Cidade</th><th>WhatsApp</th><th class="hide-m">Instagram</th><th>Situação</th><th>Chance</th></tr></thead><tbody id="placesBody"><tr><td colspan="6" class="muted">Carregando lugares…</td></tr></tbody></table></div>
 <div class="actions" id="placesPager" style="align-items:center"></div>
@@ -201,7 +245,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="chathead"><div style="min-width:0"><b id="chatName">Conversa</b><div class="muted" id="chatSub"></div></div><button class="xbtn" id="chatClose" type="button" aria-label="Fechar">✕</button></div>
 <div class="chatinfo" id="chatInfo"></div>
 <div class="chatmsgs" id="chatMsgs"></div>
-<form class="chatfoot" id="chatForm"><div class="chatai" id="chatAiNote"></div><div class="chatrow"><textarea id="chatText" rows="2" placeholder="Escreva sua resposta… (Enter envia, Shift+Enter quebra linha)"></textarea><button class="sendbtn" id="chatSend" type="submit">Enviar</button></div>
+<form class="chatfoot" id="chatForm"><div class="chatai" id="chatAiNote"></div><div class="chatrow"><textarea id="chatText" rows="2" placeholder="Escreva sua resposta…"></textarea><button class="sendbtn" id="chatSend" type="submit">Enviar</button></div>
 <div class="actions" style="margin-top:8px"><button type="button" id="chatAi">Responder agora com IA</button><button type="button" id="chatAuto">Tirar a IA</button></div><div class="error" id="chatErr"></div></form>
 </aside>
 <script src="/shared.js"></script>

@@ -866,6 +866,7 @@
     try { localStorage.setItem("hp_tab", name); } catch {}
     if (name === "lugares") loadPlaces(false);
   }
+  try { if (window.innerWidth <= 900) $("filtersBox").open = false; } catch {}
   $("tabs").addEventListener("click", ev => { const b = ev.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 
   // ---------- lugares (todas as buscas juntas) ----------
@@ -983,7 +984,7 @@
       const waCell = wa ? '<a href="https://wa.me/' + esc(wa.number) + '" target="_blank" rel="noopener noreferrer">+' + esc(wa.number) + "</a>" + (wa.landline ? '<span class="tag">fixo (pode não ter WhatsApp)</span>' : "") : '<span class="muted">—</span>';
       const igCell = ig ? '<a href="' + esc(ig.url) + '" target="_blank" rel="noopener noreferrer">@' + esc(ig.handle) + "</a>" : '<span class="muted">—</span>';
       const tempv = (app.contacts[p.key] || {}).temperatura;
-      const tempCell = tempv ? ({ quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[tempv] || tempv) : '<span class="muted">—</span>';
+      const tempCell = tempv ? ({ quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[tempv] || tempv) : '<span class="muted nochance">—</span>';
       let row = '<tr class="row" data-place="' + esc(p.key) + '"><td><b>' + esc(S.leadName(l)) + '</b><span class="tag">' + esc(l.category || "") + '</span></td><td class="hide-m">' + esc(cityOf(l)) + '</td><td class="wa">' + waCell + '</td><td class="hide-m">' + igCell + '</td><td><span class="st ' + esc(st) + '">' + esc(label(st)) + "</span></td><td>" + tempCell + "</td></tr>";
       if (places.open === p.key) row += '<tr><td colspan="6" class="detail" id="placeDetail">' + leadCard(l) + "</td></tr>";
       return row;
