@@ -250,6 +250,10 @@ body{background:linear-gradient(180deg,#f0fdf9,#f8fafc 40%)}
 .sendlayer{position:fixed;inset:0;background:#fff;z-index:60;display:flex;flex-direction:column}.sendlayer[hidden]{display:none}
 .rowsend{margin-top:8px;border:0;border-radius:12px;padding:10px 14px;background:linear-gradient(135deg,#6366f1,#4338ca);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .howsend{background:#eff6ff;border-radius:14px;padding:12px 14px;margin:10px 0;font-size:14px;line-height:1.5}
+.ujob{padding:0;overflow:hidden}.ujob>*:not(.jobhead){margin-left:12px;margin-right:12px}.ujob>.bigbtn{width:calc(100% - 24px);margin-bottom:12px}
+.jobhead{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:0;background:#f8fafc;padding:16px;font:inherit;cursor:pointer;min-height:64px}
+.jobhead b{display:block;font-size:16px}.jobhead small{display:block;color:var(--muted);font-size:13px;margin-top:2px}.jobhead i{font-style:normal;font-size:20px;color:var(--accent-d)}
+.grouph{margin:20px 0 6px;font-size:16px}.grouph .muted{font-weight:500;font-size:13px}
 .ugchead{display:none}
 </style></head><body>
 <div id="login"><form class="panel" id="loginForm"><div class="logo" style="background:#0e9f6e url('/api/icon?s=192') center/cover;color:transparent"></div><h2>Aline UGC Hub</h2><div class="muted">Entre com seu usuário e senha.</div><label for="username">Usuário</label><input id="username" autocomplete="username" autocapitalize="none" required><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required><button class="btn" id="loginBtn">Entrar</button><div class="error" id="loginError"></div></form></div>
@@ -302,7 +306,7 @@ body{background:linear-gradient(180deg,#f0fdf9,#f8fafc 40%)}
 <div class="error" id="waError"></div></section>
 <section class="panel only-ugc" data-pane="disparo"><h2>Disparar mensagens</h2>
 <div class="howsend"><b>Horário de hoje:</b> das <select id="sendFrom" style="width:auto;display:inline-block"></select> às <select id="sendTo" style="width:auto;display:inline-block"></select><br><span id="sendRule" class="muted"></span></div>
-<div class="seg" id="dispTabs"><button type="button" data-dt="para" class="on">Para enviar</button><button type="button" data-dt="enviadas">Já enviadas <i id="dispSentN">0</i></button></div>
+<p class="muted" style="margin:6px 0 0">1) Toque numa lista · 2) Marque quem quer · 3) Toque em <b>Mandar proposta</b>.</p><div class="seg" id="dispTabs"><button type="button" data-dt="para" class="on">Para enviar</button><button type="button" data-dt="enviadas">Já enviadas <i id="dispSentN">0</i></button></div>
 <div id="dispPara"><div id="ugcJobs" class="empty">Nenhuma busca ainda. Toque em “Buscar empresas” no Início.</div></div>
 <div id="dispEnv" hidden></div></section>
 <section class="panel only-ugc" data-pane="igbusca"><h2>Marcas no Instagram</h2><p class="muted">O app procura marcas que já trabalham com UGC e mostra o Instagram de cada uma. Você abre o perfil e manda a mensagem pelo próprio Instagram.</p>

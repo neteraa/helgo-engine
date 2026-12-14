@@ -482,22 +482,24 @@
   }
   function renderUgcJobs(all) {
     ugcUi.jobsAll = all;
-    const items = (ugcUi.imports || []).concat(all.filter(isUgcJob)), root = $("ugcJobs");
-    if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda."; return; }
+    const items = (ugcUi.imports || []).concat(all.filter(isUgcJob)).filter(j => !(/fail|erro|cancel/i.test(String(j.status)) && !Number((j.summary || {}).places || 0))), root = $("ugcJobs");
+    if (!items.length) { root.className = "empty"; root.textContent = "Nenhuma busca ainda. Toque em “Buscar empresas” no Início."; return; }
     root.className = "";
-    for (const j of items) {
-      const id = String(j.id), n = Number((j.summary || {}).places || 0), done = j.status === "completed" || j.status === "done";
-      if (done && n > 0 && !ugcUi.seen.has(id) && !ugcUi.open.has(id)) { ugcUi.open.add(id); ugcLoad(id, true).then(() => { refresh(); ugcScan(id); }).catch(() => ugcUi.open.delete(id)); }
-    }
-    root.innerHTML = items.map(j => {
+    const ready = items.filter(j => (j.status === "completed" || j.status === "done") && Number((j.summary || {}).places || 0) > 0);
+    // Com uma lista só, ela já abre sozinha; com várias, a Aline toca na que quer.
+    if (ready.length === 1) { const id = String(ready[0].id); if (!ugcUi.seen.has(id) && !ugcUi.open.has(id)) { ugcUi.open.add(id); ugcLoad(id, true).then(() => { refresh(); ugcScan(id); }).catch(() => ugcUi.open.delete(id)); } }
+    const kind = j => { const nm = String(j.name || ""); return String(j.id).startsWith("imp-") || /Lojas online/.test(nm) ? "online" : /Marcas que já usam UGC/.test(nm) ? "hot" : "local"; };
+    const groups = [["local", "📍 Empresas da região"], ["online", "🌐 Lojas online"], ["hot", "🔥 Marcas que já usam UGC"]];
+    const card = j => {
       const s = j.summary || {}, id = String(j.id), n = Number(s.places || 0), done = j.status === "completed" || j.status === "done", open = ugcUi.open.has(id);
-      return '<div class="job" data-ujob="' + esc(id) + '"><div class="jobtop"><strong>' + esc(ugcTitle(j.name || id)) + '</strong><span class="pill">' + esc(statusLabel(j.status)) + "</span></div>" +
-        '<small class="muted">' + (done ? n + " empresas encontradas" : id.startsWith("imp-") ? "Procurando lojas online e lendo os sites… " + n + " com WhatsApp até agora. Pode ficar aqui um minutinho." : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez: o motor faz uma busca de cada vez. Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "% da cidade). Pode fechar o app.")) + "</small>" +
-        (n > 0 ? '<div class="actions"><button type="button" data-ugcview="' + esc(id) + '">' + (open ? "Esconder empresas" : "Ver as empresas") + "</button></div>" : "") +
+      const title = ugcTitle(j.name || id).replace(/^Lojas online: /, "").replace(/^🔥 Marcas que já usam UGC: /, "").replace(/ \(até \d+\)/, "").replace(/ \(A IA não está configurada\.\)/, "");
+      const sub = done ? n + " empresas" + (leadCache.get(id) ? " · " + ugcSelected(id).length + " marcadas" : "") : id.startsWith("imp-") ? "Procurando e lendo os sites… " + n + " com WhatsApp até agora" : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez (uma busca por vez). Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "%)");
+      const head = n > 0 ? '<button type="button" class="jobhead" data-ugcview="' + esc(id) + '"><span><b>' + esc(title) + "</b><small>" + esc(sub) + '</small></span><i>' + (open ? "▴" : "▾") + "</i></button>" : '<div class="jobhead"><span><b>' + esc(title) + "</b><small>" + esc(sub) + "</small></span></div>";
+      return '<div class="job ujob" data-ujob="' + esc(id) + '">' + head +
         (open ? '<div id="ul-' + esc(id) + '">' + ugcRows(id) + "</div>" : "") +
-         (n > 0 ? '<div class="howsend">📤 <b>Como mandar:</b> toque em <b>Mandar proposta</b> e o app começa a mandar <b>agora</b>, uma empresa por vez, com intervalo de ' + Math.round(((app.wa && app.wa.minGap) || 900) / 60) + ' a ' + Math.round(((app.wa && app.wa.minGap) || 900) * 2 / 60) + ' minutos entre elas, até ' + ((app.wa && app.wa.dailyLimit) || 25) + ' por dia (assim o WhatsApp não bloqueia). <b>Só vão as empresas que você marcou: nada sai sozinho depois.</b> Quer mandar uma só, na hora? Toque em <b>Mandar agora</b> na empresa.</div>' : "") +
-        (n > 0 ? '<button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">Mandar proposta' + (leadCache.get(id) ? " para as " + ugcSelected(id).length + " empresas" : "") + "</button>" : "") + "</div>";
-    }).join("");
+        (open && n > 0 ? '<button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">📤 Mandar proposta' + (leadCache.get(id) ? " para as " + ugcSelected(id).length + " marcadas" : "") + "</button>" : "") + "</div>";
+    };
+    root.innerHTML = groups.map(([k, label]) => { const g = items.filter(j => kind(j) === k); return g.length ? '<h3 class="grouph">' + label + ' <span class="muted">' + g.length + "</span></h3>" + g.map(card).join("") : ""; }).join("");
   }
   function renderJobs(items) {
     renderUgcJobs(items);
