@@ -42,7 +42,7 @@ module.exports = async (req, res) => {
       try { usageData = await store.getUsage(); } catch {}
       let webhook = false;
       if (state === "open") { try { const w = await evo.getWebhook(); webhook = Boolean(w && w.enabled && String(w.url || "").includes("/api/webhook")); } catch {} }
-      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
+      return res.status(200).json({ configured: true, state, ...st, ...cfg, recent, auto, webhook, usage: usageData, budgetUsd: Number(process.env.AI_BUDGET_USD || 30), queue, queueNext: queueNext.map(q => (q.lead && (q.lead.name || q.lead.title)) || ""), queuedKeys: queueNext.map(q => q.key), nextInfo: nextInfo(st, cfg, queue, state), aiReplies: Boolean(process.env.ANTHROPIC_API_KEY), voice: voice.configured(), convs: convs.map(c => ({ key: c.key, number: c.number, name: c.name, alert: Boolean(c.alert), decisor: c.decisor || "", temperatura: c.temperatura || "", indicacoes: c.indicacoes || [], place: c.place || null, status: c.status, auto: c.auto, resumo: c.resumo, proximo: c.proximo, updatedAt: c.updatedAt, last: (c.messages || []).slice(-4) })) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
     if (!auth.sameOrigin(req)) return res.status(403).json({ error: "Origem não permitida." });
@@ -126,7 +126,7 @@ module.exports = async (req, res) => {
       const key = String(body.key || "").slice(0, 300);
       const conv = key && await store.wa.getConv(key);
       if (!conv) return res.status(404).json({ error: "Conversa não encontrada." });
-      return res.status(200).json({ key, name: conv.name || "", number: conv.number || "", status: conv.status, auto: Boolean(conv.auto), resumo: conv.resumo || "", decisor: conv.decisor || "", proximo: conv.proximo || "", temperatura: conv.temperatura || "", indicacoes: conv.indicacoes || [], messages: (conv.messages || []).slice(-200) });
+      return res.status(200).json({ key, name: conv.name || "", number: conv.number || "", status: conv.status, auto: Boolean(conv.auto), resumo: conv.resumo || "", decisor: conv.decisor || "", proximo: conv.proximo || "", temperatura: conv.temperatura || "", indicacoes: conv.indicacoes || [], place: conv.place || null, messages: (conv.messages || []).slice(-200) });
     }
     // Resposta escrita por vocês no painel: sai pelo chip e a IA sai da conversa.
     if (body.action === "conv-send") {

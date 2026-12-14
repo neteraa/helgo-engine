@@ -660,12 +660,27 @@
     return new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
   }
   function initials(n) { return (String(n || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(w => w.length > 2 || /\d/.test(w)).slice(0, 2).map(w => w[0]).join("") || "?").toUpperCase(); }
+  // Onde fica o hotel: vem gravado na conversa (envios novos) ou da lista de Lugares.
+  function placeOf(c) {
+    if (c.place && (c.place.address || c.place.city || c.place.mapsUrl)) return c.place;
+    const hit = places.byKey && places.byKey.get(c.key);
+    if (!hit) return null;
+    const l = hit.lead, ig = S.instagramProfile(l);
+    return { address: l.address || "", city: l.city || "", state: ufOf(l), category: l.category || "", mapsUrl: S.safeUrl(l.mapsUrl) || "", website: S.safeUrl(l.website) || "", instagram: ig ? ig.url : "" };
+  }
+  function placeHtml(c, full) {
+    const p = placeOf(c); if (!p) return "";
+    const where = [p.city, p.state].filter(Boolean).join(" - ");
+    const links = [p.mapsUrl ? '<a href="' + esc(p.mapsUrl) + '" target="_blank" rel="noopener">Ver no mapa</a>' : "", p.instagram ? '<a href="' + esc(p.instagram) + '" target="_blank" rel="noopener">Instagram</a>' : "", full && p.website && !/instagram\.com/.test(p.website) ? '<a href="' + esc(p.website) + '" target="_blank" rel="noopener">Site</a>' : ""].filter(Boolean).join(" · ");
+    return '<div class="cplace">📍 ' + (where ? "<b>" + esc(where) + "</b>" : "") + (p.address && (full || !where) ? (where ? " · " : "") + esc(p.address) : "") + (p.category ? ' <span class="muted">(' + esc(p.category) + ")</span>" : "") + (links ? '<div class="clinks">' + links + "</div>" : "") + "</div>";
+  }
   function convRow(c, extra) {
     const lastM = (c.last || []).slice(-1)[0];
     const who = lastM ? (lastM.from === "hotel" ? "" : (lastM.auto ? "IA: " : "Você: ")) : "";
     const temp = { quente: "🔥 quente", morno: "🌤 morno", frio: "❄️ frio" }[c.temperatura] || "";
     return '<div class="crow" data-open-conv="' + esc(c.key) + '"><div class="avatar">' + esc(initials(c.name)) + '</div><div class="cmain">' +
       '<div class="cline"><span class="cname">' + esc(c.name || ("+" + c.number)) + '</span><span class="ctime">' + esc(ago(c.updatedAt)) + "</span></div>" +
+      (c.status !== "aguardando" ? placeHtml(c, extra) : "") +
       '<div class="clast">' + (lastM ? esc(who + lastM.text) : "Mensagem enviada, sem resposta ainda") + "</div>" +
       '<div class="cmeta"><span class="st ' + esc(c.status) + '">' + esc(CONV_STATUS[c.status] || c.status) + "</span>" + (temp ? "<span>" + temp + "</span>" : "") +
       (c.status !== "aguardando" && !c.auto ? '<span class="ai-off">IA fora</span>' : "") + "</div>" +
@@ -698,6 +713,7 @@
     convUi.filter = b.dataset.cf; renderConvs(app.wa || {});
   });
   document.addEventListener("click", ev => {
+    if (ev.target.closest("a")) return;
     const r = ev.target.closest("[data-open-conv]"); if (r) openChat(r.dataset.openConv);
   });
   function refreshChatHead() {
@@ -727,7 +743,7 @@
         }).join("") : '<div class="daysep">Sem mensagens ainda</div>';
         if (scroll || atBottom) box.scrollTop = box.scrollHeight;
       }
-      $("chatInfo").innerHTML = [d.resumo ? "<b>Resumo:</b> " + esc(d.resumo) : "", d.decisor ? "<b>Quem decide:</b> " + esc(d.decisor) : "", d.proximo ? "<b>Próximo passo:</b> " + esc(d.proximo) : "", d.indicacoes && d.indicacoes.length ? "<b>Indicou:</b> " + d.indicacoes.map(esc).join(", ") : ""].filter(Boolean).join("<br>");
+      $("chatInfo").innerHTML = placeHtml({ ...d, key: convUi.open }, true) + [d.resumo ? "<b>Resumo:</b> " + esc(d.resumo) : "", d.decisor ? "<b>Quem decide:</b> " + esc(d.decisor) : "", d.proximo ? "<b>Próximo passo:</b> " + esc(d.proximo) : "", d.indicacoes && d.indicacoes.length ? "<b>Indicou:</b> " + d.indicacoes.map(esc).join(", ") : ""].filter(Boolean).join("<br>");
       const li = convUi.list.find(x => x.key === convUi.open); if (li) { li.auto = d.auto; li.status = d.status; }
       refreshChatHead();
     } catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
@@ -1019,6 +1035,7 @@
       try { tab = localStorage.getItem("hp_tab") || "lugares"; } catch {}
       showTab(document.querySelector('[data-pane="' + tab + '"]') ? tab : "lugares");
       await Promise.all([health(), refresh(), waRefresh()]);
+      loadPlaces(false).then(() => app.wa && renderConvs(app.wa)).catch(() => {});
       if (!timer) timer = setInterval(() => { health(); refresh(); waRefresh(); }, 15000);
     } catch (e) {
       if (!(e instanceof LoginRequired)) $("jobs").textContent = e.message;
