@@ -203,6 +203,38 @@ input,select,textarea{font-size:16px!important}
 .msgs{grid-template-columns:1fr}
 }
 @media(max-width:420px){.two{grid-template-columns:1fr}.metric b{font-size:22px}}
+
+/* ===== visual simples e colorido ===== */
+:root{--accent:#10b981;--accent-d:#059669;--accent-l:#d1fae5;--r:18px}
+body{background:linear-gradient(180deg,#f0fdf9,#f8fafc 40%)}
+.panel,.box{border-radius:20px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.quick .q{border:0;border-radius:20px;padding:20px 10px;font:inherit;font-size:17px;font-weight:700;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 6px 16px #0f172a22}
+.quick .q span{font-size:30px}.q1{background:linear-gradient(135deg,#10b981,#059669)}.q2{background:linear-gradient(135deg,#6366f1,#4338ca)}
+.quick .q:active{transform:scale(.97)}
+.metrics.four .metric{border:0;color:#fff;border-radius:18px}.metrics.four .metric span{color:#ffffffd9;font-weight:600}
+.metrics.four .metric:nth-child(1){background:linear-gradient(135deg,#10b981,#059669)}.metrics.four .metric:nth-child(2){background:linear-gradient(135deg,#38bdf8,#0284c7)}.metrics.four .metric:nth-child(3){background:linear-gradient(135deg,#a78bfa,#7c3aed)}.metrics.four .metric:nth-child(4){background:linear-gradient(135deg,#fb923c,#ea580c)}
+.fold{background:#fff;border:1px solid var(--line);border-radius:20px;margin-top:12px;box-shadow:var(--sh);overflow:hidden}
+.fold>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:16px 18px;font-size:16px;font-weight:700;cursor:pointer;min-height:56px}
+.fold>summary::-webkit-details-marker{display:none}.fold>summary::after{content:"＋";margin-left:auto;color:var(--accent-d);font-size:22px}
+.fold[open]>summary::after{content:"－"}.fold>summary span{font-size:24px}
+.fold>*:not(summary){margin-left:14px;margin-right:14px}.fold>*:last-child{margin-bottom:14px}
+.fold.mini{box-shadow:none;background:#f8fafc;margin:12px 0}.fold.mini>summary{font-size:14.5px;min-height:46px;padding:10px 14px}
+.convbox{margin-top:14px}
+.btn,.bigcta{border-radius:16px;padding:16px;font-size:17px;font-weight:700;background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 6px 14px #05966933}
+.actions button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.actions button{border-radius:12px;padding:12px 16px!important;font-size:14.5px!important}
+.modebar button{border-radius:16px;padding:15px 10px;font-size:16px}
+.modebar button.on{background:linear-gradient(135deg,#10b981,#059669)}
+.brieflayer{position:absolute;inset:0;background:#fff;z-index:5;display:flex;flex-direction:column}
+.brieflayer[hidden]{display:none}
+.briefhead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);font-size:17px}
+.briefbody{flex:1;overflow:auto;padding:16px;font-size:15px;line-height:1.55;-webkit-overflow-scrolling:touch}
+.briefbody h4{margin:16px 0 4px;font-size:15px;color:var(--accent-d)}.briefbody .idea{background:#f0fdf9;border-radius:14px;padding:12px;margin-top:8px}
+.briefbody .prop{background:#eef2ff;border-radius:14px;padding:12px;white-space:pre-wrap}
+.brieffoot{padding:12px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.brieffoot .bigcta{width:100%;border:0;color:#fff;cursor:pointer;font:inherit;font-size:17px;font-weight:700}
+.ugchead{display:none}
 </style></head><body>
 <div id="login"><form class="panel" id="loginForm"><div class="logo" style="background:#0e9f6e url('/api/icon?s=192') center/cover;color:transparent"></div><h2>Aline UGC Hub</h2><div class="muted">Entre com seu usuário e senha.</div><label for="username">Usuário</label><input id="username" autocomplete="username" autocapitalize="none" required><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required><button class="btn" id="loginBtn">Entrar</button><div class="error" id="loginError"></div></form></div>
 
@@ -234,27 +266,32 @@ input,select,textarea{font-size:16px!important}
 <div id="waAutoInfo" class="muted" style="margin-top:8px"></div>
 <div id="waQr" style="margin-top:10px"></div></section>
 <section class="panel" id="waPanel" data-pane="whatsapp"><div class="jobtop"><h2>Hoje <span class="pill" id="waStatus">verificando…</span></h2><button class="link" id="waRefresh" type="button">Atualizar</button></div>
+<div class="quick only-ugc"><button type="button" class="q q1" data-go="ugcbusca"><span>🔎</span>Buscar empresas</button><button type="button" class="q q2" data-go="#convBoxAnchor"><span>💬</span>Conversas</button></div>
 <div class="metrics four"><div class="metric"><b id="waSentToday">0</b><span>ENVIADAS HOJE</span></div><div class="metric"><b id="waQueue">0</b><span>NA FILA</span></div><div class="metric"><b id="waReplies">0</b><span>RESPONDERAM</span></div><div class="metric"><b id="waHot">0</b><span>INTERESSADOS</span></div></div>
 <div class="box hotbox"><h3>Precisam de você</h3><div id="waHotList"><div class="muted">Nada por enquanto.</div></div></div>
-<div class="box" id="testBox" style="margin-top:14px"><div class="jobtop"><h3 style="margin:0">Testar com o meu número</h3><span class="pill" id="testState">desligado</span></div><div class="muted" style="margin:6px 0">Liga por 1 hora: o app responde as mensagens e áudios que você mandar do seu celular para o chip da Aline. Depois desliga sozinho.</div><button class="btn" id="testBtn" type="button">Ligar teste (1 hora)</button></div>
-<div class="box only-ugc" id="batchBox" style="margin-top:14px"><div class="jobtop"><h3 style="margin:0">Minhas campanhas</h3><span class="muted" style="font-size:12px">cada busca é uma campanha</span></div><div id="batchList" class="muted">Nenhuma campanha ainda. Faça uma busca em “Buscar empresas”.</div></div>
+<span id="convBoxAnchor"></span>
+<div class="box convbox"><div class="jobtop"><h3 style="margin:0">Conversas</h3><span class="muted" style="font-size:12px">Clique para abrir e responder</span></div><div class="seg" id="convTabs"></div><div id="waConvs" class="clist"><div class="muted">Nenhuma conversa ainda.</div></div><div id="waDone"></div></div>
+<details class="fold only-ugc"><summary><span>📊</span>Funil e campanhas</summary><div class="box only-ugc" id="batchBox"><div class="jobtop"><h3 style="margin:0">Minhas campanhas</h3><span class="muted" style="font-size:12px">cada busca é uma campanha</span></div><div id="batchList" class="muted">Nenhuma campanha ainda. Faça uma busca em “Buscar empresas”.</div></div></details>
+<details class="fold"><summary><span>⚙️</span>Envio automático e pausa</summary>
 <div class="box sendbox"><div class="jobtop"><h3 style="margin:0">Disparo automático</h3><span class="pill" id="sendState">…</span></div><div id="sendInfo" class="muted" style="margin-top:6px"></div>
 <div class="actions"><button type="button" class="primary" id="waSendNow">Enviar agora</button><button type="button" id="waPause">Pausar envios</button></div><div id="sendMsg" class="muted"></div>
 <details class="cfgbox only-hotel" open><summary>Limite e horário</summary><div class="three"><div><label for="cfgLimit">Mensagens por dia</label><input id="cfgLimit" type="number" min="1" max="200" inputmode="numeric"></div><div><label for="cfgStart">Começa às</label><select id="cfgStart"></select></div><div><label for="cfgEnd">Envia até</label><select id="cfgEnd"></select></div></div>
 <div class="muted" style="margin-top:6px">Os envios saem sozinhos, um por vez, neste limite e horário. "Enviar agora" manda o próximo da fila na hora (respeitando o intervalo mínimo). Mais mensagens por dia aumentam o risco de o WhatsApp bloquear o chip. Vale na hora, sem publicar nada.</div><button type="button" class="btn" id="cfgSave" style="margin-top:10px">Salvar limite e horário</button><div id="cfgMsg" class="muted"></div></details></div>
-<div class="cols" style="margin-top:14px"><div class="box"><div class="jobtop"><h3 style="margin:0">Conversas</h3><span class="muted" style="font-size:12px">Clique para abrir e responder</span></div><div class="seg" id="convTabs"></div><div id="waConvs" class="clist"><div class="muted">Nenhuma conversa ainda.</div></div><div id="waDone"></div></div>
-<div class="box"><h3>Fila do disparo</h3><div id="waQueueInfo" class="muted"></div><ol id="waQueueList" class="qlist"></ol><div class="actions"><button type="button" id="waQueueClear" class="only-hotel">Limpar fila</button></div></div></div>
-<div class="box" style="margin-top:14px"><h3>Gastos este mês</h3><div class="bar"><i id="costBar"></i></div><div id="costInfo" class="muted" style="margin-top:8px"></div></div>
+</details>
+<details class="fold"><summary><span>🗂️</span>Fila, gastos e histórico</summary>
+<div class="box"><h3>Fila do disparo</h3><div id="waQueueInfo" class="muted"></div><ol id="waQueueList" class="qlist"></ol><div class="actions"><button type="button" id="waQueueClear" class="only-hotel">Limpar fila</button></div></div>
+<div class="box" style="margin-top:12px"><h3>Gastos este mês</h3><div class="bar"><i id="costBar"></i></div><div id="costInfo" class="muted" style="margin-top:8px"></div></div>
 <details style="margin-top:14px"><summary>Histórico de envios</summary><div id="waLog" class="muted" style="margin-top:8px"></div></details>
+</details>
 <div class="error" id="waError"></div></section>
-<section class="panel only-ugc" data-pane="ugcbusca"><h2>Buscar empresas</h2><ol class="steps"><li><b>Escolha</b> o tipo de empresa e a cidade.</li><li>Toque em <b>Buscar empresas</b> e espere uns 10 minutos. Pode fechar o app.</li><li>Quando a lista aparecer, o app já desmarca as empresas que não combinam. Confira, e toque em <b>Mandar proposta</b>. No máximo 25 vêm marcadas, o ideal por dia.</li></ol>
+<section class="panel only-ugc" data-pane="ugcbusca"><h2>Buscar empresas</h2><p class="muted">Escolha o tipo de empresa e a cidade, e toque em <b>Buscar</b>. Pode fechar o app: a lista aparece sozinha.</p>
 <form id="ugcForm"><label for="ugcKeyword">Que tipo de empresa? <span class="muted">(toque em um atalho; dá pra separar por vírgula)</span></label><input id="ugcKeyword" placeholder="Ex.: loja de decoração, loja de móveis" required>
 <div class="chips" id="ugcChips"><button type="button" data-kw="loja de roupas, boutique, moda feminina, moda masculina">Loja de roupas</button><button type="button" data-kw="loja de maquiagem, loja de cosméticos, perfumaria">Maquiagem e cosméticos</button><button type="button" data-kw="loja de decoração, decoração de interiores, loja de móveis, utilidades domésticas">Decoração e casa</button><button type="button" data-kw="joalheria, loja de acessórios, bijuterias, semijoias">Joias e acessórios</button><button type="button" data-kw="agência de viagens, turismo, operadora de turismo">Viagens</button><button type="button" data-kw="academia, loja de suplementos, estúdio de pilates">Academia e suplementos</button><button type="button" data-kw="salão de beleza, estúdio de beleza, barbearia, loja de produtos para cabelo">Beleza e cabelo</button><button type="button" data-kw="loja de calçados, loja de bolsas">Calçados</button></div>
 <label for="ugcCity">Onde?</label><input id="ugcCity" value="Itapeva, SP, Brasil" list="cityList" autocomplete="off" required><datalist id="cityList"></datalist>
-<label for="ugcLimit">Quantas empresas quer buscar?</label><select id="ugcLimit"><option value="30">30 empresas</option><option value="50">50 empresas</option><option value="100">100 empresas</option></select><div class="muted" style="margin-top:4px">Vale para a cidade e também para as lojas online. O envio sai 25 por dia, o resto fica na fila.</div>
+<details class="fold mini"><summary><span>🎚️</span>Mais opções</summary><label for="ugcLimit">Quantas empresas quer buscar?</label><select id="ugcLimit"><option value="30">30 empresas</option><option value="50">50 empresas</option><option value="100">100 empresas</option></select><div class="muted" style="margin-top:4px">Vale para a cidade e também para as lojas online. O envio sai 25 por dia, o resto fica na fila.</div>
 <label class="onl"><input type="checkbox" id="ugcHot" checked><span>🔥 Incluir marcas que <b>já contratam UGC</b> <small class="muted">(a IA acha quem procura criador ou tem programa de creators: as mais fáceis de fechar)</small></span></label>
 <label class="onl"><input type="checkbox" id="ugcOnline" checked><span>Incluir também lojas que só vendem pela internet <small class="muted">(o app procura sozinho, de qualquer cidade)</small></span></label>
-<button class="btn" id="ugcStart" type="submit">Buscar empresas</button><div class="error" id="ugcError"></div></form>
+</details><button class="btn bigcta" id="ugcStart" type="submit">🔎 Buscar empresas</button><div class="error" id="ugcError"></div></form>
 <details class="cfgbox" id="ugcImport"><summary>Opcional: colar sites de lojas online</summary><div class="muted" style="margin:8px 0">Cole o endereço do site de cada loja, um por linha (até 30). O app lê o site e pega o WhatsApp que estiver publicado.</div><textarea id="ugcSites" rows="4" placeholder="www.lojaexemplo.com.br\nwww.outramarca.com.br" style="width:100%"></textarea><button class="btn" id="ugcImportBtn" type="button" style="margin-top:8px">Buscar contatos nos sites</button><div class="muted" id="ugcImportMsg"></div></details>
 <h3 style="margin:18px 0 8px">Minhas buscas</h3><div id="ugcJobs" class="empty">Nenhuma busca ainda.</div></section>
 <div class="grid" data-pane="busca"><section class="panel"><h2>Nova busca</h2><form id="form">
@@ -267,9 +304,10 @@ input,select,textarea{font-size:16px!important}
 <aside id="chat" class="chat" hidden aria-label="Conversa">
 <div class="chathead"><div style="min-width:0"><b id="chatName">Conversa</b><div class="muted" id="chatSub"></div></div><button class="xbtn" id="chatClose" type="button" aria-label="Fechar">✕</button></div>
 <div class="chatinfo" id="chatInfo"></div>
-<div class="chatmsgs" id="chatMsgs"></div><div class="chatinfo" id="chatBrief" hidden style="max-height:42vh;overflow:auto;white-space:pre-wrap"></div>
+<div class="chatmsgs" id="chatMsgs"></div>
 <form class="chatfoot" id="chatForm"><div class="chatai" id="chatAiNote"></div><div class="chatrow"><textarea id="chatText" rows="2" placeholder="Escreva sua resposta…"></textarea><button class="sendbtn" id="chatSend" type="submit">Enviar</button></div>
 <div class="actions" style="margin-top:8px"><button type="button" id="chatAi">Responder agora com IA</button><button type="button" id="chatAuto">Tirar a IA</button><button type="button" id="chatBriefBtn">Gerar proposta e roteiros</button></div><div class="error" id="chatErr"></div></form>
+<div class="brieflayer" id="chatBrief" hidden><div class="briefhead"><b>Proposta e roteiros</b><button class="xbtn" id="briefClose" type="button" aria-label="Fechar">✕</button></div><div class="briefbody" id="briefBody"></div><div class="brieffoot"><button class="bigcta" id="briefUse" type="button">✅ Usar essa proposta na conversa</button></div></div>
 </aside>
 <script src="/shared.js"></script>
 <script src="/app.js"></script>

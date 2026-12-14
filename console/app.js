@@ -617,7 +617,7 @@
       app.wa = { ready: w.state === "open" && !w.paused, ...w };
       $("waStatus").textContent = (WA_STATE[w.state] || w.state) + (w.paused ? " · PAUSADO" : "");
       $("waInfo").textContent = "Hoje: " + w.count + " de " + w.dailyLimit + " envios · intervalo mínimo " + w.minGap + " s (aleatório até o dobro) · horário " + w.startHour + "h às " + w.endHour + "h.";
-      $("waPause").textContent = w.paused ? "Retomar envios" : "Pausar envios"; renderTest(w);
+      $("waPause").textContent = w.paused ? "Retomar envios" : "Pausar envios";
       $("waConnect").disabled = $("waPause").disabled = false;
       $("waConnect").textContent = w.state === "open" ? "Chip conectado" : "Conectar chip (novo QR)";
       if (w.state === "open") $("waQr").innerHTML = "";
@@ -842,20 +842,27 @@
     finally { $("chatSend").disabled = false; }
   });
   function briefHtml(b) {
-    const ideas = (b.ideias || []).map((x, i) => "<b>" + (i + 1) + ". " + esc(x.titulo) + "</b> (" + esc(x.formato) + ")<br>Gancho: " + esc(x.gancho) + "<br>" + esc(x.roteiro)).join("<br><br>");
-    return "<b>" + esc(b.marca) + "</b><br>Objetivo: " + esc(b.objetivo) + "<br>Público: " + esc(b.publico) + "<br><br><b>Ideias de vídeo</b><br>" + ideas +
-      "<br><br><b>Pacote mensal</b><br>" + esc(b.pacote_mensal) + "<br><br><b>Perguntas antes de fechar</b><br>" + (b.perguntas || []).map(q => "• " + esc(q)).join("<br>") +
-      '<br><br><b>Proposta pronta</b><br>' + esc(b.proposta_whatsapp) + '<div class="actions" style="margin-top:8px"><button type="button" id="briefUse">Colocar a proposta na mensagem</button></div>';
+    const ideas = (b.ideias || []).map((x, i) => '<div class="idea"><b>' + (i + 1) + ". " + esc(x.titulo) + "</b> (" + esc(x.formato) + ")<br><i>Gancho:</i> " + esc(x.gancho) + "<br>" + esc(x.roteiro) + "</div>").join("");
+    return "<h4 style='margin-top:0'>" + esc(b.marca) + "</h4>Objetivo: " + esc(b.objetivo) + "<br>Público: " + esc(b.publico) +
+      "<h4>🎬 Ideias de vídeo</h4>" + ideas + "<h4>📦 Pacote mensal</h4>" + esc(b.pacote_mensal) +
+      "<h4>❓ Perguntas antes de fechar</h4>" + (b.perguntas || []).map(q => "• " + esc(q)).join("<br>") +
+      '<h4>💬 Proposta pronta</h4><div class="prop">' + esc(b.proposta_whatsapp) + "</div>";
   }
+  $("briefClose").addEventListener("click", () => { $("chatBrief").hidden = true; });
   $("chatBriefBtn").addEventListener("click", async () => {
-    if (!convUi.open) return; const b = $("chatBriefBtn"), box = $("chatBrief"); b.disabled = true; b.textContent = "Montando… (até 30 s)"; $("chatErr").textContent = "";
+    if (!convUi.open) return; const b = $("chatBriefBtn"); b.disabled = true; b.textContent = "Montando… (até 30 s)"; $("chatErr").textContent = "";
     try {
       const out = await postJson("/api/whatsapp", { action: "conv-brief", key: convUi.open });
-      box.hidden = false; box.innerHTML = briefHtml(out.brief);
-      $("briefUse").addEventListener("click", () => { $("chatText").value = out.brief.proposta_whatsapp; $("chatText").focus(); });
+      $("briefBody").innerHTML = briefHtml(out.brief); $("chatBrief").hidden = false; $("briefBody").scrollTop = 0;
+      $("briefUse").onclick = () => { $("chatText").value = out.brief.proposta_whatsapp; $("chatBrief").hidden = true; $("chatText").focus(); };
     } catch (e) { if (!(e instanceof LoginRequired)) $("chatErr").textContent = e.message; }
     finally { b.disabled = false; b.textContent = "Gerar proposta e roteiros"; }
   });
+  document.querySelectorAll("[data-go]").forEach(el => el.addEventListener("click", () => {
+    const g = el.dataset.go;
+    if (g[0] === "#") { const t = document.querySelector(g); if (t) t.scrollIntoView({ behavior: "smooth" }); }
+    else { const t = document.querySelector('#tabs [data-tab="' + g + '"]'); if (t) t.click(); }
+  }));
   $("chatAi").addEventListener("click", async () => {
     const b = $("chatAi"); b.disabled = true; b.textContent = "A IA está escrevendo…"; $("chatErr").textContent = "";
     try { await postJson("/api/whatsapp", { action: "conv-reply", key: convUi.open }); await loadChat(true); waRefresh(); }
@@ -922,16 +929,6 @@
     if (!app.wa || !app.wa.queue) return;
     try { const r = await fetch("/api/dispatch", { method: "POST" }).then(x => x.json()); if (r.sent) waRefresh(); } catch {}
   }, 60000);
-  function renderTest(w) {
-    const on = Number(w.teamTestUntil || 0) > Date.now(), mins = Math.ceil((Number(w.teamTestUntil || 0) - Date.now()) / 60000);
-    $("testState").textContent = on ? "ligado · " + mins + " min" : "desligado";
-    $("testBtn").textContent = on ? "Desligar teste" : "Ligar teste (1 hora)";
-    $("testBtn").dataset.on = on ? "1" : "";
-  }
-  $("testBtn").addEventListener("click", async () => {
-    try { await postJson("/api/whatsapp", { action: "team-test", on: $("testBtn").dataset.on ? false : true }); await waRefresh(); }
-    catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
-  });
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
