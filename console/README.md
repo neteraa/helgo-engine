@@ -25,7 +25,7 @@ WhatsApp automático (Fase 2, Evolution API):
 - `EVOLUTION_URL`: endereço do servidor Evolution (v2.3.x).
 - `EVOLUTION_API_KEY`: chave global do servidor (`AUTHENTICATION_API_KEY`). Segredo.
 - `EVOLUTION_INSTANCE` (padrão `helgo-prospector`) e `WA_SENDER_NUMBER` (número do chip, para o código de pareamento).
-- Freios: `WA_DAILY_LIMIT` (padrão 15), `WA_MIN_GAP_SECONDS` (padrão 90; o intervalo real é aleatório até o dobro), `WA_HOURS` (padrão `8-19`, horário de Brasília).
+- Freios: `WA_DAILY_LIMIT` (padrão 15), `WA_MIN_GAP_SECONDS` (padrão 900, ou seja, 15 a 30 minutos entre envios; o intervalo real é aleatório até o dobro), `WA_HOURS` (padrão `8-19`, horário de Brasília).
 - Precisa do Upstash ligado. Cada envio é um clique num lugar revisado; nada sai em massa.
 
 Atendimento automático das respostas:

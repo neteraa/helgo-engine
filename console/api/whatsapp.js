@@ -178,6 +178,25 @@ module.exports = async (req, res) => {
       try { return res.status(200).json({ r: await ugc.compareFirst(lead, String(body.model || "").slice(0, 40), body.effort === "low" ? "low" : "medium") }); }
       catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 160) }); }
     }
+    if (body.action === "ugc-preview" || body.action === "ugc-send-one") {
+      const lead = body.lead && typeof body.lead === "object" ? body.lead : null;
+      if (!lead || !shared.leadName(lead)) return res.status(400).json({ error: "Empresa não informada." });
+      const key = shared.leadKey(lead);
+      if (body.action === "ugc-preview") {
+        const target = shared.whatsappTarget(lead);
+        if (!target) return res.status(400).json({ error: "Esta empresa não tem WhatsApp." });
+        if (await store.wa.alreadySent(target.number)) return res.status(409).json({ error: "Esta empresa já recebeu uma proposta." });
+        const web = shared.safeUrl(lead.website);
+        let site = null;
+        if (web && !/instagram\.com|facebook\.com|wa\.me|whatsapp\.com/i.test(web)) { try { site = await require("../lib/site.js").fetchSiteSummary(web); } catch {} }
+        const text = await require("../lib/ugc.js").messageFor(lead, site, require("../lib/messages.js"));
+        return res.status(200).json({ text, audio: require("../lib/voice.js").configured() });
+      }
+      const text = String(body.text || "").trim();
+      if (text.length < 20 || text.length > 2000) return res.status(400).json({ error: "Mensagem vazia ou longa demais." });
+      const out = await dispatch.sendToLead({ key, lead, text, cfg, campaign: "ugc", manual: true, batch: body.batch && body.batch.id ? { id: String(body.batch.id).slice(0, 40), name: String(body.batch.name || "").slice(0, 120) } : undefined });
+      return res.status(out.status).json(out.body);
+    }
     if (body.action === "ugc-signals") {
       // Lê o site de cada empresa (até 8 por chamada) e diz se ela já trabalha com criadores/UGC.
       const site = require("../lib/site.js");

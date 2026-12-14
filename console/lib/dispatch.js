@@ -23,13 +23,15 @@ async function maybeAudio(number, hotelName, campaign) {
 }
 
 // Envia o primeiro contato. Devolve { status, body } no formato da API.
-async function sendToLead({ key, lead, text, cfg, campaign, batch }) {
+async function sendToLead({ key, lead, text, cfg, campaign, batch, manual }) {
   const target = shared.whatsappTarget(lead);
   if (!target) return { status: 400, body: { error: "Este lugar não tem telefone." } };
   if (!(await store.wa.lock(60))) return { status: 429, body: { error: "Já tem um envio em andamento. Espere um instante." } };
   try {
     const now = new Date();
-    const [st, contacts] = await Promise.all([store.wa.state(sender.today(now)), store.getContacts()]);
+    const [st0, contacts] = await Promise.all([store.wa.state(sender.today(now)), store.getContacts()]);
+    // Envio manual (a pessoa escolheu a empresa): não espera o intervalo do automático, mas respeita limite do dia, horário e pausa.
+    const st = manual ? { ...st0, nextAt: 0 } : st0;
     const blocked = new Set(Object.values(contacts).filter(c => c && c.state === "nao_contatar").map(c => shared.digits(c.phone)).filter(Boolean));
     const reason = sender.blockReason({
       st, cfg, nowMs: now.getTime(), hour: sender.hourNow(now), contact: contacts[key],

@@ -15,7 +15,7 @@ function settings(over) {
   const end = Number.isInteger(o.endHour) ? o.endHour : (Number.isInteger(h1) ? h1 : 19);
   return {
     dailyLimit: n(o.dailyLimit != null ? o.dailyLimit : process.env.WA_DAILY_LIMIT, 15, 1, 200),
-    minGap: n(process.env.WA_MIN_GAP_SECONDS, 90, 20, 3600),
+    minGap: n(process.env.WA_MIN_GAP_SECONDS, 900, 20, 3600),
     startHour: Math.max(0, Math.min(23, start)),
     endHour: Math.max(1, Math.min(24, end))
   };

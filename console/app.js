@@ -469,7 +469,7 @@
         (l.category ? '<small class="muted"> · ' + esc(l.category) + "</small>" : "") +
         '<div class="muted">' + esc(where || "endereço não informado") + "</div>" +
         '<div class="ulinks">' + (ok ? '<span class="okwa">WhatsApp ✓</span>' : '<span class="muted">sem telefone: fica de fora</span>') + (kn ? ' <span class="warnwa">' + esc(kn) + "</span>" : "") + (!kn && ok && hotOf(l) ? ' <span class="hotwa">🔥 Já usa UGC: ' + esc(hotOf(l)) + "</span>" : "") + (unfit ? ' <span class="warnwa">Talvez não combine' + (ft.why ? ": " + esc(ft.why) : "") + "</span>" : "") +
-        (ig ? ' <a href="' + esc(ig.url) + '" target="_blank" rel="noopener">Instagram</a>' : "") + (site ? ' <a href="' + esc(site) + '" target="_blank" rel="noopener">Site</a>' : "") + (map ? ' <a href="' + esc(map) + '" target="_blank" rel="noopener">Mapa</a>' : "") + "</div></div></label>";
+        (ig ? ' <a href="' + esc(ig.url) + '" target="_blank" rel="noopener">Instagram</a>' : "") + (site ? ' <a href="' + esc(site) + '" target="_blank" rel="noopener">Site</a>' : "") + (map ? ' <a href="' + esc(map) + '" target="_blank" rel="noopener">Mapa</a>' : "") + "</div>" + (ok && !kn ? '<button type="button" class="rowsend" data-sendone="' + esc(key) + '">📤 Mandar agora</button>' : "") + "</div></label>";
     }).join("") + "</div>";
   }
   function ugcCount(id) {
@@ -495,6 +495,7 @@
         '<small class="muted">' + (done ? n + " empresas encontradas" : id.startsWith("imp-") ? "Procurando lojas online e lendo os sites… " + n + " com WhatsApp até agora. Pode ficar aqui um minutinho." : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez: o motor faz uma busca de cada vez. Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "% da cidade). Pode fechar o app.")) + "</small>" +
         (n > 0 ? '<div class="actions"><button type="button" data-ugcview="' + esc(id) + '">' + (open ? "Esconder empresas" : "Ver as empresas") + "</button></div>" : "") +
         (open ? '<div id="ul-' + esc(id) + '">' + ugcRows(id) + "</div>" : "") +
+         (n > 0 ? '<div class="howsend">📤 <b>Como mandar:</b> toque em <b>Mandar proposta</b> e o app manda <b>sozinho</b>, uma empresa por vez, com intervalo de ' + Math.round(((app.wa && app.wa.minGap) || 900) / 60) + ' a ' + Math.round(((app.wa && app.wa.minGap) || 900) * 2 / 60) + ' minutos entre elas, até ' + ((app.wa && app.wa.dailyLimit) || 25) + ' por dia (assim o WhatsApp não bloqueia). Quer mandar uma agora? Toque em <b>Mandar agora</b> na empresa.</div>' : "") +
         (n > 0 ? '<button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">Mandar proposta' + (leadCache.get(id) ? " para as " + ugcSelected(id).length + " empresas" : "") + "</button>" : "") + "</div>";
     }).join("");
   }
@@ -980,6 +981,38 @@
     b.addEventListener("click", () => { const t = document.querySelector('#tabs [data-tab="whatsapp"]'); if (t) t.click(); window.scrollTo(0, 0); });
     const upd = () => { const cur = document.querySelector("#tabs button.on"); b.hidden = !cur || cur.dataset.tab === "whatsapp"; };
     document.getElementById("tabs").addEventListener("click", () => setTimeout(upd, 0)); upd(); setInterval(upd, 700);
+  })();
+
+  // ===== Envio manual: revisar e mandar UMA empresa agora =====
+  (function () {
+    let cur = null;
+    const layer = $("sendLayer");
+    const close = () => { layer.hidden = true; cur = null; };
+    $("sendClose").addEventListener("click", close); $("sendCancel").addEventListener("click", close);
+    $("ugcJobs").addEventListener("click", async ev => {
+      const b = ev.target.closest("button[data-sendone]"); if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const jobEl = b.closest("[data-ujob]"), id = jobEl && jobEl.dataset.ujob, key = b.dataset.sendone;
+      const lead = (leadCache.get(id) || []).find(l => l && S.leadKey(l) === key); if (!lead) return;
+      cur = { id, key, lead, name: S.leadName(lead), batch: { id, name: ((leadCache.get("__names") || {})[id]) || "" } };
+      $("sendTitle").textContent = "Mandar para " + cur.name; $("sendErr").textContent = ""; $("sendText").value = ""; $("sendText").disabled = true; $("sendGo").disabled = true;
+      $("sendHow").textContent = "Escrevendo a mensagem…"; layer.hidden = false;
+      try {
+        const out = await postJson("/api/whatsapp", { action: "ugc-preview", lead });
+        $("sendText").value = out.text; $("sendText").disabled = false; $("sendGo").disabled = false;
+        $("sendHow").textContent = "Confira e, se quiser, mude o texto. Ao tocar em Mandar agora, sai pelo WhatsApp da Aline na hora" + (out.audio ? ", com o áudio dela antes" : "") + ". Conta no limite de " + ((app.wa && app.wa.dailyLimit) || 25) + " por dia.";
+      } catch (e) { if (!(e instanceof LoginRequired)) { $("sendHow").textContent = ""; $("sendErr").textContent = e.message; } }
+    }, true);
+    $("sendGo").addEventListener("click", async () => {
+      if (!cur) return; const b = $("sendGo"); b.disabled = true; b.textContent = "Mandando…"; $("sendErr").textContent = "";
+      try {
+        await postJson("/api/whatsapp", { action: "ugc-send-one", lead: cur.lead, text: $("sendText").value, batch: cur.batch });
+        ugcUi.known[cur.key] = "Proposta enviada agora"; ugcUi.off.add(cur.key);
+        const box = $("ul-" + cur.id); if (box) box.innerHTML = ugcRows(cur.id);
+        close(); waRefresh();
+      } catch (e) { if (!(e instanceof LoginRequired)) $("sendErr").textContent = e.message; }
+      finally { b.disabled = false; b.textContent = "📤 Mandar agora"; }
+    });
   })();
   $("waPause").addEventListener("click", async () => {
     try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
