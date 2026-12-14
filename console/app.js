@@ -949,12 +949,19 @@
     });
     $("igChips").addEventListener("click", ev => { const b = ev.target.closest("[data-kw]"); if (b) $("igKeyword").value = b.dataset.kw; });
     $("igForm").addEventListener("submit", async ev => {
-      ev.preventDefault(); const b = $("igStart"); b.disabled = true; b.textContent = "Procurando… (uns 40 segundos)"; $("igError").textContent = "";
+      ev.preventDefault(); const b = $("igStart"); b.disabled = true; $("igError").textContent = "";
+      const seg = $("igKeyword").value.trim(); let added = 0, fails = 0;
       try {
-        const seg = $("igKeyword").value.trim(), have = items.map(x => x.handle);
-        const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 30, intl: $("igIntl").checked, exclude: [...have, ...Object.keys(done)] });
-        items = items.concat(out.items || []); render();
-        if (!(out.items || []).length) $("igError").textContent = "Não achei marcas novas agora. Tente outro tipo de marca.";
+        for (let rd = 0; rd < 3; rd++) {
+          b.textContent = "Procurando… parte " + (rd + 1) + " de 3 · " + items.length + " marcas";
+          try {
+            const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 30, round: rd, intl: $("igIntl").checked, exclude: [...items.map(x => x.handle), ...Object.keys(done)] });
+            const fresh = (out.items || []).filter(x => !items.some(y => y.handle.toLowerCase() === x.handle.toLowerCase()));
+            items = items.concat(fresh); added += fresh.length; render();
+          } catch (e) { if (e instanceof LoginRequired) throw e; fails++; }
+        }
+        if (!added) $("igError").textContent = fails ? "A busca falhou agora. Tente de novo em instantes." : "Não achei marcas novas. Tente outro tipo de marca.";
+        else $("igError").textContent = "";
       } catch (e) { if (!(e instanceof LoginRequired)) $("igError").textContent = e.message; }
       finally { b.disabled = false; b.textContent = "📸 Buscar no Instagram"; }
     });
