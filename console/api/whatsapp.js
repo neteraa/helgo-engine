@@ -63,6 +63,8 @@ module.exports = async (req, res) => {
     if (body.action === "connect") return res.status(200).json(await evo.connect());
     if (body.action === "pause" || body.action === "resume") {
       await store.wa.setPaused(body.action === "pause");
+      // Só o modo hotéis liga/desliga a fila de hotéis; o UGC retoma sem soltar essa fila.
+      if (body.hotel === true) await store.wa.setCfgOverrides({ ...(await store.wa.cfgOverrides()), hotelOn: body.action === "resume" });
       return res.status(200).json({ paused: body.action === "pause" });
     }
     if (body.action === "logout") { await evo.logout(); return res.status(200).json({ ok: true }); }

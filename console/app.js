@@ -495,7 +495,7 @@
         '<small class="muted">' + (done ? n + " empresas encontradas" : id.startsWith("imp-") ? "Procurando lojas online e lendo os sites… " + n + " com WhatsApp até agora. Pode ficar aqui um minutinho." : ((s.tiles_done || 0) === 0 && n === 0 ? "Esperando a vez: o motor faz uma busca de cada vez. Pode fechar o app." : n + " empresas até agora, ainda buscando (" + Math.min(100, Math.round(100 * (s.tiles_done || 0) / Math.max(1, s.tiles_total || 1))) + "% da cidade). Pode fechar o app.")) + "</small>" +
         (n > 0 ? '<div class="actions"><button type="button" data-ugcview="' + esc(id) + '">' + (open ? "Esconder empresas" : "Ver as empresas") + "</button></div>" : "") +
         (open ? '<div id="ul-' + esc(id) + '">' + ugcRows(id) + "</div>" : "") +
-         (n > 0 ? '<div class="howsend">📤 <b>Como mandar:</b> toque em <b>Mandar proposta</b> e o app manda <b>sozinho</b>, uma empresa por vez, com intervalo de ' + Math.round(((app.wa && app.wa.minGap) || 900) / 60) + ' a ' + Math.round(((app.wa && app.wa.minGap) || 900) * 2 / 60) + ' minutos entre elas, até ' + ((app.wa && app.wa.dailyLimit) || 25) + ' por dia (assim o WhatsApp não bloqueia). Quer mandar uma agora? Toque em <b>Mandar agora</b> na empresa.</div>' : "") +
+         (n > 0 ? '<div class="howsend">📤 <b>Como mandar:</b> toque em <b>Mandar proposta</b> e o app começa a mandar <b>agora</b>, uma empresa por vez, com intervalo de ' + Math.round(((app.wa && app.wa.minGap) || 900) / 60) + ' a ' + Math.round(((app.wa && app.wa.minGap) || 900) * 2 / 60) + ' minutos entre elas, até ' + ((app.wa && app.wa.dailyLimit) || 25) + ' por dia (assim o WhatsApp não bloqueia). <b>Só vão as empresas que você marcou: nada sai sozinho depois.</b> Quer mandar uma só, na hora? Toque em <b>Mandar agora</b> na empresa.</div>' : "") +
         (n > 0 ? '<button class="btn bigbtn" data-name="' + esc(j.name || "") + '" data-ugcqueue="' + esc(id) + '">Mandar proposta' + (leadCache.get(id) ? " para as " + ugcSelected(id).length + " empresas" : "") + "</button>" : "") + "</div>";
     }).join("");
   }
@@ -1015,7 +1015,7 @@
     });
   })();
   $("waPause").addEventListener("click", async () => {
-    try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause" }); await waRefresh(); }
+    try { await postJson("/api/whatsapp", { action: app.wa.paused ? "resume" : "pause", hotel: app.mode === "hotel" }); await waRefresh(); }
     catch (e) { if (!(e instanceof LoginRequired)) $("waError").textContent = e.message; }
   });
   // O QR do WhatsApp expira em ~20 s: o painel pede um novo a cada 15 s
@@ -1237,6 +1237,7 @@
       if (!confirm("Mandar a sua proposta para " + chosen.length + " empresas?\n\nO sistema manda sozinho, uma por vez: um áudio na sua voz e depois o texto, com o seu Instagram. Você não precisa fazer mais nada. Quando alguém responder, aparece no Início.")) return;
       b.disabled = true;
       const jobName = ((leadCache.get("__names") || {})[id]) || ""; const out = await postJson("/api/whatsapp", { action: "queue-add", leads: chosen, campaign: "ugc", batch: { id, name: b.dataset.name || jobName } });
+      if (out.added && app.wa && app.wa.paused) { try { await postJson("/api/whatsapp", { action: "resume" }); } catch {} }
       alert("Pronto! " + out.added + " empresas entraram na fila e vão receber a proposta aos poucos." + (out.skipped.jaContatado + out.skipped.jaEnviado ? "\n" + (out.skipped.jaContatado + out.skipped.jaEnviado) + " já tinham recebido antes e ficaram de fora." : ""));
       b.disabled = false; showTab("whatsapp"); waRefresh();
     } catch (e) { b.disabled = false; if (!(e instanceof LoginRequired)) alert(e.message); }

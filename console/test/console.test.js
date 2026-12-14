@@ -620,6 +620,9 @@ test("disparo automático: fila filtra e envia um por vez dentro dos limites", a
       let res = mockRes();
       await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads } }), res);
       assert.equal(res.body.added, 3);
+      // a fila de hotéis só anda com os hotéis ligados (modo hotéis)
+      assert.equal((await disp.tick()).skipped, "fila vazia");
+      await wa(mockReq({ method: "POST", cookie, body: { action: "resume", hotel: true } }), mockRes());
       assert.equal(res.body.skipped.semTelefone, 1);
       res = mockRes();
       await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads } }), res);

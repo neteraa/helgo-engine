@@ -50,7 +50,11 @@ async function tick() {
   }
   if (st.nextAt > now.getTime()) return { skipped: "aguardando intervalo", seconds: Math.ceil((st.nextAt - now.getTime()) / 1000) };
   // Lembretes para quem não respondeu: quando a fila acaba, ou 1 a cada 4 envios para não travar atrás de uma fila grande.
-  const qlen = await store.wa.queueLen();
+  // Fila de hotéis só anda se alguém religou os hotéis (botão "Retomar envios" no modo hotéis). Assim o UGC da Aline anda sozinho sem soltar a fila antiga.
+  const ov = await store.wa.cfgOverrides();
+  const front = (await store.wa.queuePeek(1))[0];
+  const hotelBlocked = Boolean(front && front.campaign !== "ugc" && !ov.hotelOn);
+  const qlen = hotelBlocked ? 0 : await store.wa.queueLen();
   if (!qlen || st.count % 4 === 3) {
     const r = await require("../lib/followup.js").sendDue({ store, evo, sender, cfg, now });
     if (r) return r;
