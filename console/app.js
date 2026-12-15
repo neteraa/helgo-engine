@@ -942,18 +942,27 @@
   // ===== Instagram: marcas que usam UGC (só leitura na web; a mensagem é enviada pela própria Aline no Instagram) =====
   (function () {
     const PORT = "https://squirrel-8qr6x4.my.canva.site/alinegirardi-ugc";
-    const KEY = "aline-ig-done"; let done = {}, items = [];
+    const KEY = "aline-ig-done", IKEY = "aline-ig-items"; let done = {}, items = [], view = "novo";
     try { done = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+    try { items = JSON.parse(localStorage.getItem(IKEY) || "[]") || []; if (!Array.isArray(items)) items = []; } catch { items = []; }
+    const saveItems = () => { try { localStorage.setItem(IKEY, JSON.stringify(items.slice(-800))); } catch {} };
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(done)); } catch {} };
     const dm = it => it.intl ? "Hi! I'm Aline, a Brazilian UGC creator. I love " + it.name + " and I'd love to create authentic videos for your brand. I shoot in Brazil and can deliver in Portuguese or English. May I send you a quick idea? Portfolio: " + PORT : "Oi, tudo bem? Aqui é a Aline, criadora de conteúdo UGC. Adoro o perfil da " + it.name + " e fiquei pensando em uns vídeos no estilo do dia a dia para vocês. Posso te mandar uma ideia? Meu portfólio: " + PORT;
+    const dday = t => t > 1e12 ? new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "";
     function render() {
-      const box = $("igList"); if (!items.length) { box.innerHTML = ""; return; }
-      box.innerHTML = items.map((it, i) => '<div class="igc' + (done[it.handle] ? " done" : "") + '"><b>' + esc(it.name) + '</b> <span class="muted">@' + esc(it.handle) + '</span><div class="why">🔥 ' + esc(it.why || "já trabalha com criadores") + '</div><div class="igrow"><a class="ig1" target="_blank" rel="noopener" href="https://www.instagram.com/' + encodeURIComponent(it.handle) + '/">Abrir Instagram</a><button class="ig2" type="button" data-cp="' + i + '">Copiar mensagem</button><button class="ig3" type="button" data-dn="' + i + '">' + (done[it.handle] ? "Desmarcar" : "Já mandei ✓") + '</button></div>' + (it.site ? '<div class="muted" style="margin-top:8px"><a target="_blank" rel="noopener" href="' + esc(it.site) + '">site da marca</a></div>' : "") + '</div>').join("");
+      const box = $("igList"), nNew = items.filter(x => !done[x.handle]).length, nDone = items.length - nNew;
+      const tabs = $("igTabs"); if (tabs) { tabs.hidden = !items.length; tabs.innerHTML = '<button type="button" data-iv="novo" class="' + (view === "novo" ? "on" : "") + '">Para mandar (' + nNew + ')</button><button type="button" data-iv="feito" class="' + (view === "feito" ? "on" : "") + '">Já mandei (' + nDone + ")</button>"; }
+      const list = items.map((it, i) => ({ it, i })).filter(x => view === "feito" ? done[x.it.handle] : !done[x.it.handle]);
+      if (view === "feito") list.sort((a, b) => (Number(done[b.it.handle]) || 0) - (Number(done[a.it.handle]) || 0));
+      if (!list.length) { box.innerHTML = items.length ? '<div class="muted" style="padding:14px 0">' + (view === "feito" ? "Ainda não marcou nenhuma como enviada." : "Todas já foram enviadas. Toque em Buscar para achar mais.") + "</div>" : ""; return; }
+      box.innerHTML = list.map(({ it, i }) => '<div class="igc' + (done[it.handle] ? " done" : "") + '"><b>' + esc(it.name) + '</b> <span class="muted">@' + esc(it.handle) + "</span>" + (it.intl ? ' <span class="muted">🌎</span>' : "") + '<div class="why">🔥 ' + esc(it.why || "já trabalha com criadores") + "</div>" + (done[it.handle] ? '<div class="muted" style="margin-top:4px">✓ Mensagem enviada' + (dday(done[it.handle]) ? " em " + dday(done[it.handle]) : "") + "</div>" : "") + '<div class="igrow"><a class="ig1" target="_blank" rel="noopener" href="https://www.instagram.com/' + encodeURIComponent(it.handle) + '/">Abrir Instagram</a><button class="ig2" type="button" data-cp="' + i + '">Copiar mensagem</button><button class="ig3" type="button" data-dn="' + i + '">' + (done[it.handle] ? "Desmarcar" : "Já mandei ✓") + '</button></div>' + (it.site ? '<div class="muted" style="margin-top:8px"><a target="_blank" rel="noopener" href="' + esc(it.site) + '">site da marca</a></div>' : "") + "</div>").join("");
     }
+    $("igTabs").addEventListener("click", ev => { const b = ev.target.closest("[data-iv]"); if (!b) return; view = b.dataset.iv; render(); });
+    render();
     $("igList").addEventListener("click", async ev => {
       const c = ev.target.closest("[data-cp]"), d = ev.target.closest("[data-dn]");
       if (c) { const it = items[Number(c.dataset.cp)]; try { await navigator.clipboard.writeText(dm(it)); c.textContent = "Copiada ✓"; } catch { c.textContent = "Segure e copie"; window.prompt("Copie a mensagem:", dm(it)); } setTimeout(() => { c.textContent = "Copiar mensagem"; }, 2000); }
-      if (d) { const it = items[Number(d.dataset.dn)]; if (done[it.handle]) delete done[it.handle]; else done[it.handle] = 1; save(); render(); }
+      if (d) { const it = items[Number(d.dataset.dn)]; if (done[it.handle]) delete done[it.handle]; else done[it.handle] = Date.now(); save(); render(); }
     });
     $("igChips").addEventListener("click", ev => { const b = ev.target.closest("[data-kw]"); if (b) $("igKeyword").value = b.dataset.kw; });
     let nextRd = 0, lastSeg = "";
@@ -961,16 +970,17 @@
     $("igForm").addEventListener("submit", async ev => {
       ev.preventDefault(); const b = $("igStart"); b.disabled = true; $("igError").textContent = "";
       const seg = $("igKeyword").value.trim(); let added = 0, fails = 0;
-      if (seg.toLowerCase() !== lastSeg) { lastSeg = seg.toLowerCase(); nextRd = 0; items = []; render(); }
+      if (seg.toLowerCase() !== lastSeg) { lastSeg = seg.toLowerCase(); nextRd = 0; }
+      view = "novo";
       if (nextRd >= 6) nextRd = 0;
       const from = nextRd, to = Math.min(6, from + 3);
       try {
         for (let rd = from; rd < to; rd++) {
           b.textContent = "Procurando… parte " + (rd - from + 1) + " de " + (to - from) + " · " + items.length + " marcas";
           try {
-            const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 30, round: rd, intl: $("igIntl").checked, exclude: [...items.map(x => x.handle), ...Object.keys(done)] });
+            const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 30, round: rd, intl: $("igIntl").checked, exclude: [...items.map(x => x.handle), ...Object.keys(done)].slice(-150) });
             const fresh = (out.items || []).filter(x => !items.some(y => y.handle.toLowerCase() === x.handle.toLowerCase()));
-            items = items.concat(fresh); added += fresh.length; render();
+            items = items.concat(fresh.map(x => ({ ...x, seg }))); added += fresh.length; saveItems(); render();
           } catch (e) { if (e instanceof LoginRequired) throw e; fails++; }
           nextRd = rd + 1;
         }
