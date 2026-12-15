@@ -96,12 +96,21 @@ const IG_ANGLES = [
   "Vagas e chamadas: vagas de criador UGC (LinkedIn, Workana, 99Freelas, Vagas.com, Indeed, Instagram) e cadastro de creators de marcas.",
   "Hashtags e parcerias: posts de criadoras com #ugc #ugcbrasil #publi #parceriapaga #recebidos citando ou marcando a marca (@marca) para quem produziram vídeos.",
   "Programas de afiliados, embaixadores e creators em sites de marcas e plataformas de creators (páginas 'seja uma creator', 'programa de parceiros', 'influenciadores').",
-  "Cases e portfólios: portfólios de criadoras UGC com a lista de marcas atendidas, cases de agências de UGC e matérias/listas de marcas brasileiras que contratam UGC."
+  "Cases e portfólios: portfólios de criadoras UGC com a lista de marcas atendidas, cases de agências de UGC e matérias/listas de marcas brasileiras que contratam UGC.",
+  "Posts de criadoras com 'recebidos', 'publi', 'parceria com @marca', 'conteúdo para @marca' e 'vídeo feito para @marca', no Instagram e TikTok. Marcas marcadas nesses posts já pagam ou enviam produto a criadores.",
+  "Anúncios de marcas: marcas que rodam anúncios com vídeos de depoimento, 'review' e 'unboxing' feitos por pessoas (Biblioteca de Anúncios da Meta, TikTok Creative Center, matérias sobre campanhas com UGC).",
+  "Listas e rankings: matérias, blogs e newsletters com 'marcas que mais usam UGC', 'cases de UGC no Brasil', 'marcas que contratam creators' e perfis de agências de creators mostrando clientes.",
+  "Lojas em crescimento: marcas pequenas e médias do segmento (lojas virtuais, Shopee, Mercado Livre, Nuvemshop, Shopify) com Instagram ativo que pedem avaliações em vídeo ou têm programa de recebidos.",
+  "Comunidades e grupos: threads em Reddit, Facebook, X e fóruns onde criadoras UGC citam marcas brasileiras que pagam bem, contratam sempre ou abriram vagas de creator.",
+  "Eventos e marcas lançando: marcas lançando produtos ou coleções com divulgação por creators, campanhas com micro-influenciadores e chamadas 'seja creator da marca' recentes."
 ];
 const IG_INTLS = [
   "Marcas de FORA do Brasil (EUA, Europa, Portugal, América Latina etc.) que contratam criadores brasileiros ou criadores UGC remotos de qualquer país para gravar vídeos (o idioma não importa): chamadas 'UGC creators wanted', 'become a creator', programas de creators/ambassadors. Prefira instagram.com.",
   "Marcas de fora do Brasil em TikTok, Pinterest e YouTube que mostram vídeos UGC de criadoras e recrutam creators (UGC creator wanted, brand ambassador program, creator program).",
-  "Vagas remotas de UGC creator de marcas estrangeiras (LinkedIn, Indeed, Upwork, Contra, Instagram) e portfólios de criadoras com marcas internacionais atendidas."
+  "Vagas remotas de UGC creator de marcas estrangeiras (LinkedIn, Indeed, Upwork, Contra, Instagram) e portfólios de criadoras com marcas internacionais atendidas.",
+  "Marcas estrangeiras que aparecem em posts de criadoras com 'paid partnership', 'gifted', 'ad', 'UGC for @brand' no Instagram e TikTok.",
+  "Marcas de fora do Brasil de DTC e e-commerce (Shopify) com páginas 'creator program', 'affiliate', 'ambassador' ou 'work with us' aceitando creators de qualquer país.",
+  "Listas e artigos em inglês: 'brands that hire UGC creators', 'UGC brand directory', 'brands looking for UGC creators' e agências de UGC com a lista de clientes."
 ];
 async function igCall(angle, seg, n, exclude) {
   const r = await client(52000).beta.messages.create({
@@ -122,7 +131,7 @@ async function discoverInstagram(segment, count, exclude, debug, intl, round) {
   const n = Math.max(5, Math.min(60, Number(count) || 30));
   const seg = String(segment || "").replace(/[\r\n<>]/g, " ").slice(0, 200);
   exclude = (exclude || []).map(x => String(x).toLowerCase().replace(/^@/, ""));
-  const rd = Math.max(0, Math.min(2, Number(round) || 0));
+  const rd = Math.max(0, Math.min(5, Number(round) || 0));
   const angles = [[IG_ANGLES[rd * 2], false], [IG_ANGLES[rd * 2 + 1], false]]; if (intl) angles.push([IG_INTLS[rd], true]);
   const settled = await Promise.allSettled(angles.map(([a]) => igCall(a, seg, n, exclude)));
   const rs = []; settled.forEach((x, i) => { if (x.status === "fulfilled") { x.value.__intl = angles[i][1]; rs.push(x.value); } });

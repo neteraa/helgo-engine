@@ -956,18 +956,25 @@
       if (d) { const it = items[Number(d.dataset.dn)]; if (done[it.handle]) delete done[it.handle]; else done[it.handle] = 1; save(); render(); }
     });
     $("igChips").addEventListener("click", ev => { const b = ev.target.closest("[data-kw]"); if (b) $("igKeyword").value = b.dataset.kw; });
+    let nextRd = 0, lastSeg = "";
+    const moreBtn = () => { let m = $("igMore"); if (!m) { m = document.createElement("button"); m.type = "button"; m.id = "igMore"; m.className = "btn"; m.style.cssText = "width:100%;margin:10px 0;background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff"; $("igList").after(m); m.addEventListener("click", () => $("igForm").requestSubmit()); } return m; };
     $("igForm").addEventListener("submit", async ev => {
       ev.preventDefault(); const b = $("igStart"); b.disabled = true; $("igError").textContent = "";
       const seg = $("igKeyword").value.trim(); let added = 0, fails = 0;
+      if (seg.toLowerCase() !== lastSeg) { lastSeg = seg.toLowerCase(); nextRd = 0; items = []; render(); }
+      if (nextRd >= 6) nextRd = 0;
+      const from = nextRd, to = Math.min(6, from + 3);
       try {
-        for (let rd = 0; rd < 3; rd++) {
-          b.textContent = "Procurando… parte " + (rd + 1) + " de 3 · " + items.length + " marcas";
+        for (let rd = from; rd < to; rd++) {
+          b.textContent = "Procurando… parte " + (rd - from + 1) + " de " + (to - from) + " · " + items.length + " marcas";
           try {
             const out = await postJson("/api/whatsapp", { action: "discover-instagram", segment: seg, count: 30, round: rd, intl: $("igIntl").checked, exclude: [...items.map(x => x.handle), ...Object.keys(done)] });
             const fresh = (out.items || []).filter(x => !items.some(y => y.handle.toLowerCase() === x.handle.toLowerCase()));
             items = items.concat(fresh); added += fresh.length; render();
           } catch (e) { if (e instanceof LoginRequired) throw e; fails++; }
+          nextRd = rd + 1;
         }
+        const m = moreBtn(); m.hidden = nextRd >= 6; m.textContent = "➕ Buscar mais marcas (" + items.length + " até agora)";
         if (!added) $("igError").textContent = fails ? "A busca falhou agora. Tente de novo em instantes." : "Não achei marcas novas. Tente outro tipo de marca.";
         else $("igError").textContent = "";
       } catch (e) { if (!(e instanceof LoginRequired)) $("igError").textContent = e.message; }
