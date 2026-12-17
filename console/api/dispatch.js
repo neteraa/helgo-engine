@@ -22,7 +22,10 @@ async function messageFor(lead, campaign) {
   const igOnly = website && /instagram\.com|facebook\.com|wa\.me|whatsapp\.com/i.test(website);
   const site = website && !igOnly ? await fetchSiteSummary(website) : null;
   try { return (await messages.generateWithClaude(lead, terms, site)).whatsapp; }
-  catch { return messages.templateMessages(lead, terms).whatsapp; }
+  catch (e) {
+    if (require("../lib/alerta.js").semCredito(e)) await require("../lib/alerta.js").avisar("credito", "⚠️ Aline UGC Hub: os créditos da IA (Anthropic) acabaram. Os hotéis continuam recebendo mensagem, mas no texto padrão, sem personalizar. Coloque crédito em console.anthropic.com → Billing.");
+    return messages.templateMessages(lead, terms).whatsapp;
+  }
 }
 
 async function tick() {
@@ -67,7 +70,10 @@ async function tickSend() {
     const r = await require("../lib/followup.js").sendDue({ store, evo, sender, cfg, now });
     if (r) return r;
   }
-  if (!qlen) return { skipped: "fila vazia" };
+  if (!qlen) {
+    if (!hotelBlocked) await require("../lib/alerta.js").avisar("fila", "🏨 Aline UGC Hub: a fila de hotéis acabou. A busca automática vai procurar hotéis em outra região; se não chegar ninguém novo em 1 hora, abra o painel e faça uma busca.");
+    return { skipped: "fila vazia" };
+  }
   const terms = await store.getTerms();
   const termsOk = Boolean(terms && terms.confirmed);
   if ((await evo.connectionState()) !== "open") return { skipped: "chip desconectado" };
