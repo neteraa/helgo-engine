@@ -165,9 +165,7 @@ async function handle(msg) {
     if (await require("../lib/cross.js").otherOwns(process.env.ZATENDE_URL || "https://zatende-bot.vercel.app", msg.number)) return "número do ZatendeStok (mercados)";
   }
   if (!key) {
-    // Chip compartilhado com o ZatendeStok: quem escreve primeiro é atendido pelo ZatendeStok.
-    // Aqui só respondemos quem a prospecção de hotéis/UGC contatou (WA_REPLY_ALL=on volta a responder todos).
-    if (process.env.WA_REPLY_ALL !== "on") return "número fora da prospecção";
+
     // O chip é só para a prospecção: quem escrever primeiro também é atendido
     // (WA_REPLY_ALL=off volta a responder só os números que contatamos).
     if (process.env.WA_REPLY_ALL === "off" || msg.fromMe) return "número fora da prospecção";
@@ -287,6 +285,9 @@ module.exports = async (req, res) => {
   const body = readJsonBody(req) || {};
   const event = String(body.event || "").toLowerCase().replace(/_/g, ".");
   if (event !== "messages.upsert") return res.status(200).json({ ignored: event || "sem evento" });
+  // Cada sistema tem o seu chip: ignora eventos de outra instância da Evolution.
+  const inst = String(body.instance || body.instanceName || "");
+  if (inst && inst !== evo.config().instance) return res.status(200).json({ ignored: "outra instância (" + inst.slice(0, 40) + ")" });
   const items = Array.isArray(body.data) ? body.data : [body.data].filter(Boolean);
   const results = [];
   for (const item of items.slice(0, 10)) {
