@@ -20,3 +20,17 @@ async function otherOwns(baseUrl, n) {
   } catch { return null; }
 }
 module.exports = { token, valid, otherOwns };
+
+// Passa uma conversa nova para o sistema de hotéis/UGC (ele responde a partir daqui).
+async function handoff(baseUrl, msg, tipo) {
+  if (!baseUrl || !key()) return false;
+  try {
+    const d = String(msg.number || "").replace(/\D/g, "");
+    const r = await fetch(baseUrl.replace(/\/+$/, "") + "/api/webhook?claim=" + d + "&t=" + token(d), {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ tipo, msg: { id: msg.id, number: d, text: msg.text || "", kind: msg.kind || "texto", pushName: msg.pushName || "", transcribed: Boolean(msg.transcribed) } })
+    });
+    return r.ok;
+  } catch { return false; }
+}
+module.exports.handoff = handoff;

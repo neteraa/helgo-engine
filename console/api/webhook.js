@@ -161,7 +161,7 @@ async function handle(msg) {
   if (process.env.WA_IGNORE_TEAM === "on" && notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
   // Número que não contatamos: se for do outro sistema do mesmo chip, não é com a gente.
-  if (!msg.fromMe && (!key || String(key).startsWith("in:"))) {
+  if (!msg.fromMe && !msg.claimed && (!key || String(key).startsWith("in:"))) {
     if (await require("../lib/cross.js").otherOwns(process.env.ZATENDE_URL || "https://zatende-bot.vercel.app", msg.number)) return "número do ZatendeStok (mercados)";
   }
   if (!key) {
@@ -183,7 +183,8 @@ async function handle(msg) {
     const now = new Date().toISOString();
     const conv = (await store.wa.getConv(key)) || { name: "", number: msg.number, auto: true, replies: 0, status: "conversando", messages: [] };
     conv.updatedAt = now;
-    if (conv.inbound && !conv.campaign && process.env.WA_INBOUND_CAMPAIGN !== "hotel") { conv.campaign = "ugc"; if ((conv.messages || []).length) conv.ugcFrom = now; }
+    if (conv.inbound && !conv.campaign && !msg.claimed && !conv.claimedHotel && process.env.WA_INBOUND_CAMPAIGN !== "hotel") { conv.campaign = "ugc"; if ((conv.messages || []).length) conv.ugcFrom = now; }
+    if (msg.claimed && !conv.campaign) conv.claimedHotel = true;
 
     if (msg.fromMe) {
       if (await store.wa.isOurs(msg.id)) return "nossa";
@@ -264,6 +265,21 @@ module.exports = async (req, res) => {
     if (!require("../lib/cross.js").valid(n, req.query.t) || !store.isConfigured()) return res.status(401).json({ error: "Não autorizado." });
     const k = await store.wa.keyForNumber(n);
     return res.status(200).json({ owns: Boolean(k && !/^(in|teste):/.test(String(k))) });
+  }
+  // O ZatendeStok fez a triagem de quem escreveu primeiro e viu que é hotel/UGC: a conversa passa para cá.
+  if (req.method === "POST" && req.query && req.query.claim) {
+    const n = String(req.query.claim).replace(/\D/g, "");
+    if (!require("../lib/cross.js").valid(n, req.query.t) || !store.isConfigured() || !evo.config()) return res.status(401).json({ error: "Não autorizado." });
+    const b = readJsonBody(req) || {}, m = b.msg || {};
+    if (!m.id || String(m.number || "").replace(/\D/g, "") !== n) return res.status(400).json({ error: "Mensagem inválida." });
+    let key = await store.wa.keyForNumber(n);
+    if (!key) {
+      key = "in:" + n;
+      await store.wa.mapNumber(n, key);
+      await store.wa.setConv(key, { name: String(m.pushName || "").slice(0, 80) || ("+" + n), number: n, auto: true, replies: 0, status: "conversando", inbound: true, campaign: b.tipo === "ugc" ? "ugc" : undefined, resumo: "", proximo: "", updatedAt: new Date().toISOString(), messages: [] });
+    }
+    const msg = { id: "claim:" + String(m.id).slice(0, 80), number: n, text: String(m.text || "").slice(0, 4000), kind: String(m.kind || "texto").slice(0, 20), pushName: String(m.pushName || "").slice(0, 80), transcribed: Boolean(m.transcribed), fromMe: false, claimed: true };
+    try { return res.status(200).json({ result: await handle(msg) }); } catch (e) { return res.status(200).json({ result: "erro: " + e.message }); }
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
   if (!evo.config() || !store.isConfigured()) return res.status(503).json({ error: "Não configurado." });
