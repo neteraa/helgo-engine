@@ -263,7 +263,7 @@ module.exports = async (req, res) => {
     const n = String(req.query.owns).replace(/\D/g, "");
     if (!require("../lib/cross.js").valid(n, req.query.t) || !store.isConfigured()) return res.status(401).json({ error: "Não autorizado." });
     const k = await store.wa.keyForNumber(n);
-    return res.status(200).json({ owns: Boolean(k && !String(k).startsWith("in:")) });
+    return res.status(200).json({ owns: Boolean(k && !/^(in|teste):/.test(String(k))) });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
   if (!evo.config() || !store.isConfigured()) return res.status(503).json({ error: "Não configurado." });
