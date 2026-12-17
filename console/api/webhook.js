@@ -69,6 +69,27 @@ async function notifyTeam(conv, status) {
 
 // Pede a resposta à IA, envia e atualiza a conversa (usado no webhook e no "responder agora").
 async function replyWithAI(key, conv, msg) {
+    // Robô/menu automático do hotel: não gasta IA. Pede o atendente (ou escolhe a opção do menu).
+    // Na 3ª resposta de robô seguida, para e espera uma pessoa responder.
+    const robo = require("../lib/robo.js");
+    if (!msg.transcribed && robo.pareceRobo(msg.text)) {
+      conv.robo = (conv.robo || 0) + 1;
+      const opc = robo.opcaoAtendente(msg.text);
+      let txt = "";
+      if (conv.robo === 1) txt = opc || "Oi! Gostaria de falar com um atendente ou com o responsável pelo hotel, por favor.";
+      else if (conv.robo === 2) txt = opc || "Atendente, por favor. Gostaria de falar com o responsável pelo hotel.";
+      if (txt) {
+        const id = await evo.sendText(conv.number || msg.number, txt, 2500 + Math.floor(Math.random() * 3000));
+        await store.wa.markOurs(id);
+        conv.messages.push({ from: "nos", text: txt, at: new Date().toISOString(), auto: true });
+      }
+      conv.status = "conversando"; conv.updatedAt = new Date().toISOString();
+      conv.proximo = conv.robo >= 3 ? "Só robô respondeu até agora. Esperando uma pessoa do hotel." : "Robô do hotel respondeu; pedimos um atendente (sem gastar IA).";
+      await store.wa.setConv(key, conv);
+      await store.wa.log({ at: new Date().toISOString(), key, name: conv.name, number: conv.number, result: "robo_do_hotel", detail: txt ? "pediu atendente" + (opc ? " (opção " + opc + ")" : "") : "aguardando pessoa" });
+      return "robô do hotel";
+    }
+    conv.robo = 0;
     const terms = shared.cleanTerms((await store.getTerms()) || {});
     let out;
     try {
