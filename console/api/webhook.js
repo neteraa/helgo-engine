@@ -160,7 +160,14 @@ async function handle(msg) {
   // Todos os números são atendidos, inclusive o da equipe (WA_IGNORE_TEAM=on volta a ignorar o número da equipe).
   if (process.env.WA_IGNORE_TEAM === "on" && notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
+  // Número que não contatamos: se for do outro sistema do mesmo chip, não é com a gente.
+  if (!msg.fromMe && (!key || String(key).startsWith("in:"))) {
+    if (await require("../lib/cross.js").otherOwns(process.env.ZATENDE_URL || "https://zatende-bot.vercel.app", msg.number)) return "número do ZatendeStok (mercados)";
+  }
   if (!key) {
+    // Chip compartilhado com o ZatendeStok: quem escreve primeiro é atendido pelo ZatendeStok.
+    // Aqui só respondemos quem a prospecção de hotéis/UGC contatou (WA_REPLY_ALL=on volta a responder todos).
+    if (process.env.WA_REPLY_ALL !== "on") return "número fora da prospecção";
     // O chip é só para a prospecção: quem escrever primeiro também é atendido
     // (WA_REPLY_ALL=off volta a responder só os números que contatamos).
     if (process.env.WA_REPLY_ALL === "off" || msg.fromMe) return "número fora da prospecção";
@@ -251,6 +258,13 @@ async function handle(msg) {
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  // O outro sistema do mesmo chip pergunta se um número é nosso (contatado por nós).
+  if (req.method === "GET" && req.query && req.query.owns) {
+    const n = String(req.query.owns).replace(/\D/g, "");
+    if (!require("../lib/cross.js").valid(n, req.query.t) || !store.isConfigured()) return res.status(401).json({ error: "Não autorizado." });
+    const k = await store.wa.keyForNumber(n);
+    return res.status(200).json({ owns: Boolean(k && !String(k).startsWith("in:")) });
+  }
   if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
   if (!evo.config() || !store.isConfigured()) return res.status(503).json({ error: "Não configurado." });
   if (!safeEqual(req.query && req.query.token, evo.webhookToken())) return res.status(401).json({ error: "Não autorizado." });
