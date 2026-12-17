@@ -280,6 +280,18 @@ module.exports = async (req, res) => {
         if (!Number.isInteger(g) || g < 20 || g > 3600) return res.status(400).json({ error: "O intervalo deve ser de 20 a 3600 segundos." });
         next.minGap = g;
       }
+      if (body.maxGap != null && body.maxGap !== "") {
+        const g = Number(body.maxGap);
+        if (!Number.isInteger(g) || g < 20 || g > 7200) return res.status(400).json({ error: "O intervalo máximo deve ser de 20 a 7200 segundos." });
+        next.maxGap = g;
+      }
+      // Reposição automática da fila de hotéis: quando a fila baixa, o sistema busca mais hotéis sozinho.
+      if (body.autoRefill === null) delete next.autoRefill;
+      else if (body.autoRefill && typeof body.autoRefill === "object") {
+        const a = body.autoRefill, regions = (Array.isArray(a.regions) ? a.regions : []).map(r => String(r || "").trim().slice(0, 80)).filter(Boolean).slice(0, 60);
+        if (!regions.length) return res.status(400).json({ error: "Informe as regiões para buscar hotéis." });
+        next.autoRefill = { on: a.on !== false, regions, keywords: String(a.keywords || "hotel, pousada, resort, hotel fazenda").slice(0, 120), min: Math.max(5, Math.min(100, Number(a.min) || 20)), idx: Number((prev.autoRefill || {}).idx) || 0 };
+      }
       if (body.boost === null) delete next.boost;
       else if (body.boost && typeof body.boost === "object") {
         const b = body.boost, until = Date.parse(b.until), dl = Number(b.dailyLimit), mg = Number(b.minGap);

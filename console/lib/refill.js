@@ -1,0 +1,82 @@
+// Reposição automática da fila de hotéis: quando a fila de hotéis fica baixa,
+// busca mais hotéis no MapReach (uma região por vez, em rodízio) e coloca na fila.
+// Roda a cada chamada do disparo (cron de 5 em 5 min). Só uma busca por vez.
+const shared = require("../shared.js");
+
+const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+function engine() {
+  const base = (process.env.MAPREACH_URL || "").replace(/\/+$/, "");
+  const token = process.env.MAPREACH_TOKEN || "";
+  if (!base || token.length < 16) return null;
+  return (path, options = {}) => fetch(base + path, { ...options, headers: { Authorization: "Bearer " + token, Accept: "application/json", ...(options.headers || {}) }, signal: AbortSignal.timeout(25000) });
+}
+
+async function geocode(city) {
+  const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + encodeURIComponent(city), { headers: { "User-Agent": "HelgoProspector/1.0 contact: suporte@helgo.com" }, signal: AbortSignal.timeout(15000) });
+  const p = (await r.json())[0];
+  return p ? { lat: Number(p.lat), lon: Number(p.lon) } : null;
+}
+
+// Coloca os resultados da busca na fila (mesmas regras do botão "colocar na fila").
+async function enqueue(store, leads) {
+  const contacts = await store.getContacts();
+  const items = [];
+  for (const lead of leads) {
+    if (!lead || typeof lead !== "object" || !shared.leadName(lead)) continue;
+    if (/closed|fechad/i.test(String(lead.status || ""))) continue;
+    const key = shared.leadKey(lead), target = shared.whatsappTarget(lead);
+    if (!target || target.landline) continue;
+    const c = contacts[key];
+    if (c && shared.CONTACTED_STATES.includes(c.state)) continue;
+    if (await store.wa.alreadySent(target.number)) continue;
+    items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString(), auto: true });
+  }
+  return store.wa.queueAdd(items, false);
+}
+
+async function step(store) {
+  const ov = await store.wa.cfgOverrides();
+  const cfg = ov.autoRefill;
+  if (!cfg || !cfg.on || !Array.isArray(cfg.regions) || !cfg.regions.length) return null;
+  const up = engine();
+  if (!up) return { refill: "motor não configurado" };
+  const st = await store.wa.refillState();
+
+  // 1) Tem busca rodando? Quando terminar, coloca na fila.
+  if (st.jobId && ID_RE.test(st.jobId)) {
+    const r = await up("/api/v1/jobs/" + encodeURIComponent(st.jobId));
+    const j = await r.json().catch(() => ({}));
+    const status = String(j.status || "");
+    if (status === "running" || status === "pending") {
+      if (Date.now() - (st.startedAt || 0) < 40 * 60000) return { refill: "buscando " + st.region };
+    }
+    let added = 0;
+    if (status === "completed" || status === "done" || Number((j.summary || {}).places || 0) > 0) {
+      const d = await (await up("/api/v1/jobs/" + encodeURIComponent(st.jobId) + "/download?format=json")).json().catch(() => []);
+      added = await enqueue(store, Array.isArray(d) ? d : (d.leads || d.results || []));
+    }
+    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status } });
+    await store.wa.log({ at: new Date().toISOString(), key: "auto-busca", name: "Busca automática: " + st.region, result: "fila", detail: added + " hotéis novos na fila" });
+    return { refill: "fila +" + added + " (" + st.region + ")" };
+  }
+
+  // 2) Fila de hotéis baixa? Começa a próxima região do rodízio.
+  const queue = await store.wa.queuePeek(500);
+  const hotels = queue.filter(q => q.campaign !== "ugc").length;
+  if (hotels >= (cfg.min || 20)) return null;
+  const idx = (Number(cfg.idx) || 0) % cfg.regions.length;
+  const region = cfg.regions[idx];
+  await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, idx: idx + 1 } });
+  const g = await geocode(region);
+  if (!g) return { refill: "não achei " + region };
+  const keywords = String(cfg.keywords || "hotel, pousada, resort, hotel fazenda").split(",").map(k => k.trim()).filter(Boolean).slice(0, 5);
+  const payload = { keywords, lat: Number(g.lat.toFixed(5)), lon: Number(g.lon.toFixed(5)), radius_m: 40000, zoom: 15, lang: "pt-BR", enrich: true, max_minutes: 20, name: "Auto · " + keywords.join(", ") + " — " + region };
+  const r = await up("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.id) return { refill: "motor recusou a busca" };
+  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last });
+  return { refill: "nova busca: " + region };
+}
+
+module.exports = { step, enqueue };

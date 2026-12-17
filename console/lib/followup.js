@@ -38,7 +38,7 @@ async function sendDue({ store, evo, sender, cfg, now }) {
   rest.messages = (rest.messages || []).concat({ from: "nos", text: msg, at: now.toISOString(), auto: true, followup: true });
   rest.fuCount = (conv.fuCount || 0) + 1; rest.updatedAt = now.toISOString();
   await store.wa.setConv(key, rest);
-  await store.wa.recordSent(sender.today(now), conv.number, sender.nextAllowed(nowMs, cfg.minGap));
+  await store.wa.recordSent(sender.today(now), conv.number, sender.nextAllowed(nowMs, cfg.minGap, cfg.maxGap));
   await store.wa.log({ at: now.toISOString(), key, name: conv.name, number: conv.number, result: "lembrete", detail: "sem resposta (" + rest.fuCount + "/2)" });
   return { lembrete: conv.name, numero: rest.fuCount };
 }

@@ -27,6 +27,14 @@ async function messageFor(lead, campaign) {
 
 async function tick() {
   if (!evo.config() || !store.isConfigured()) return { skipped: "não configurado" };
+  // Repõe a fila de hotéis sozinho quando ela baixa (não impede o envio se der erro).
+  let refill = null;
+  try { refill = await require("../lib/refill.js").step(store); } catch (e) { refill = { refill: "erro: " + e.message }; }
+  const out = await tickSend();
+  return refill ? { ...out, ...refill } : out;
+}
+
+async function tickSend() {
   const cfg = sender.settings(await store.wa.cfgOverrides());
   const now = new Date();
   const st = await store.wa.state(sender.today(now));

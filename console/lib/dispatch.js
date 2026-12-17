@@ -57,7 +57,7 @@ async function sendToLead({ key, lead, text, cfg, campaign, batch, manual }) {
       await store.wa.log({ ...entry, result: "falhou", detail: e.message });
       return { status: 502, body: { error: e.message } };
     }
-    await store.wa.recordSent(sender.today(now), target.number, sender.nextAllowed(now.getTime(), cfg.minGap));
+    await store.wa.recordSent(sender.today(now), target.number, sender.nextAllowed(now.getTime(), cfg.minGap, cfg.maxGap));
     await store.wa.markOurs(messageId);
     await store.wa.mapNumber(target.number, key);
     if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);

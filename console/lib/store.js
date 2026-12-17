@@ -161,6 +161,9 @@ const wa = {
     keys.forEach((k, i) => { const c = parse(vals[i], null); if (c) out.push({ key: k, ...c }); });
     return out;
   },
+  // Estado da reposição automática de hotéis
+  async refillState() { return parse(await command(["GET", PREFIX + "wa:refill"]), {}); },
+  async setRefillState(o) { await command(["SET", PREFIX + "wa:refill", JSON.stringify(o || {})]); },
   // Fila do disparo automático
   async queueAdd(items, front) {
     let added = 0;
