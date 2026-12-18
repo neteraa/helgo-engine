@@ -42,6 +42,7 @@ async function tickSend() {
   const now = new Date();
   const st = await store.wa.state(sender.today(now));
   if (st.paused) return { skipped: "pausado" };
+  if (require("../lib/evolution.js").PARADO) return { skipped: "envio parado pelo dono" };
   const h = sender.hourNow(now);
   if (h < cfg.startHour || h >= cfg.endHour) return { skipped: "fora do horário" };
   if (st.count >= cfg.dailyLimit) return { skipped: "limite do dia" };

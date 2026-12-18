@@ -119,4 +119,4 @@ function webhookToken() {
   return require("crypto").createHash("sha256").update("helgo-webhook\0" + (c ? c.key : "")).digest("hex").slice(0, 40);
 }
 
-module.exports = { config, connectionState, connect, logout, whatsappNumber, sendText, sendAudio, mediaBase64, setWebhook, getWebhook, webhookToken };
+module.exports = { PARADO, config, connectionState, connect, logout, whatsappNumber, sendText, sendAudio, mediaBase64, setWebhook, getWebhook, webhookToken };
