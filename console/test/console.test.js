@@ -1,4 +1,5 @@
 // Testes do painel: node --test test/
+process.env.WA_ENVIO = "on"; // nos testes o envio fica ligado
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

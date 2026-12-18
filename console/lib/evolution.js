@@ -68,7 +68,16 @@ async function whatsappNumber(number) {
   return hit ? String(hit.jid || hit.number || "").split("@")[0].replace(/\D/g, "") : "";
 }
 
+// PARADO: o dono mandou parar tudo depois que o WhatsApp derrubou os chips (18/12/2026).
+// Enquanto true, nenhuma mensagem (texto ou áudio) sai — disparo, follow-up e respostas
+// automáticas incluídos. Para voltar a enviar (chip do hotel e UGC), troque para false.
+const PARADO = process.env.WA_ENVIO !== "on";
+function parado() {
+  if (PARADO) throw new Error("Envio parado pelo dono (chips derrubados pelo WhatsApp). Nada é enviado até liberar.");
+}
+
 async function sendText(number, text, delayMs) {
+  parado();
   const body = { number, text };
   if (delayMs) body.delay = delayMs; // mostra "digitando…" antes de enviar
   const r = await call("/message/sendText/" + inst(), { method: "POST", body, timeout: 30000 });
@@ -78,6 +87,7 @@ async function sendText(number, text, delayMs) {
 
 // Áudio como mensagem de voz (aparece como se tivesse sido gravado na hora).
 async function sendAudio(number, base64, delayMs) {
+  parado();
   const body = { number, audio: base64, encoding: true };
   if (delayMs) body.delay = delayMs;
   const r = await call("/message/sendWhatsAppAudio/" + inst(), { method: "POST", body, timeout: 45000 });
