@@ -38,6 +38,9 @@ async function sendToLead({ key, lead, text, cfg, campaign, batch, manual }) {
       numberAlreadySent: await store.wa.alreadySent(target.number), blockedNumbers: blocked, number: target.number
     });
     if (reason) return { status: 409, body: { error: reason } };
+    if (campaign !== "ugc" && (await store.wa.hotelCount(sender.today(now))) >= sender.hotelDailyLimit()) {
+      return { status: 409, body: { error: "Limite de hotéis de hoje atingido (" + sender.hotelDailyLimit() + " por dia). Amanhã libera de novo." } };
+    }
     if ((await evo.connectionState()) !== "open") return { status: 409, body: { error: "O chip não está conectado. Conecte pelo painel antes de enviar." } };
 
     const jidNumber = await evo.whatsappNumber(target.number);
@@ -57,7 +60,7 @@ async function sendToLead({ key, lead, text, cfg, campaign, batch, manual }) {
       await store.wa.log({ ...entry, result: "falhou", detail: e.message });
       return { status: 502, body: { error: e.message } };
     }
-    await store.wa.recordSent(sender.today(now), target.number, sender.nextAllowed(now.getTime(), cfg.minGap, cfg.maxGap));
+    await store.wa.recordSent(sender.today(now), target.number, sender.nextAllowed(now.getTime(), cfg.minGap, cfg.maxGap), campaign);
     await store.wa.markOurs(messageId);
     await store.wa.mapNumber(target.number, key);
     if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);

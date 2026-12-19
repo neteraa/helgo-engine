@@ -106,10 +106,19 @@ const wa = {
   async alreadySent(number) {
     return Number(await command(["SISMEMBER", PREFIX + "wa:sent", number])) === 1;
   },
-  async recordSent(day, number, nextAt) {
+  // Contador separado dos hotéis: no máximo HOTEL_DAILY_LIMIT (padrão 15) por dia, à parte do UGC.
+  async hotelCount(day) {
+    return Number((await command(["GET", PREFIX + "wa:hotelday:" + day])) || 0);
+  },
+  async recordSent(day, number, nextAt, campaign) {
     const key = PREFIX + "wa:day:" + day;
     await command(["INCR", key]);
     await command(["EXPIRE", key, "172800"]);
+    if (campaign !== "ugc") {
+      const hk = PREFIX + "wa:hotelday:" + day;
+      await command(["INCR", hk]);
+      await command(["EXPIRE", hk, "172800"]);
+    }
     await command(["SADD", PREFIX + "wa:sent", number]);
     await command(["SET", PREFIX + "wa:next", String(nextAt)]);
   },

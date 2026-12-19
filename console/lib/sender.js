@@ -67,3 +67,9 @@ function blockReason({ st, cfg, nowMs, hour, contact, numberAlreadySent, blocked
 }
 
 module.exports = { settings, today, hourNow, nextAllowed, blockReason };
+
+// Teto fixo de hotéis por dia (contra ban). O painel não consegue passar disso.
+module.exports.hotelDailyLimit = () => {
+  const x = Number(process.env.HOTEL_DAILY_LIMIT);
+  return Number.isFinite(x) && x >= 1 ? Math.min(15, Math.floor(x)) : 15;
+};
