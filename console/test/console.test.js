@@ -932,3 +932,17 @@ test("lembretes: só para UGC sem resposta, 2 dias depois, no máximo 2", () => 
   assert.match(f.text(base), /Passando só para saber/);
   assert.match(f.text({ ...base, fuCount: 1 }), /Último recado/);
 });
+
+test("lembrete de UGC é registrado como UGC e não gasta vaga de hotel", async () => {
+  const { sendDue } = require("../lib/followup.js");
+  const now = new Date(), at = new Date(now - 3 * 86400000).toISOString();
+  let recorded;
+  const store = { wa: {
+    recentConvs: async () => [{ key: "k", campaign: "ugc", number: "5515999999999", status: "aguardando", messages: [{ from: "nos", text: "oi", at }] }],
+    markOurs: async () => {}, setConv: async () => {}, log: async () => {}, recordSent: async (...a) => { recorded = a; }
+  } };
+  const evo = { connectionState: async () => "open", sendText: async () => "id" };
+  const out = await sendDue({ store, evo, sender: require("../lib/sender.js"), cfg: { minGap: 60, maxGap: 120 }, now });
+  assert.ok(out);
+  assert.equal(recorded[3], "ugc");
+});
