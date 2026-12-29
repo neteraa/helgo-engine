@@ -65,7 +65,7 @@ async function sendToLead({ key, lead, text, cfg, campaign, batch, manual }) {
     await store.wa.mapNumber(target.number, key);
     if (jidNumber !== target.number) await store.wa.mapNumber(jidNumber, key);
     const ig = shared.instagramProfile(lead);
-    const place = { address: String(lead.address || "").slice(0, 300), city: String(lead.city || "").slice(0, 120), state: String(lead.state || "").slice(0, 40), category: String(lead.category || "").slice(0, 80), mapsUrl: shared.safeUrl(lead.mapsUrl) || "", website: shared.safeUrl(lead.website) || "", instagram: ig ? ig.url : "" };
+    const place = { address: String(lead.address || "").slice(0, 300), city: String(lead.city || "").slice(0, 120), state: String(lead.state || "").slice(0, 40), category: String(lead.category || "").slice(0, 80), mapsUrl: shared.safeUrl(lead.mapsUrl) || "", website: shared.safeUrl(lead.website) || "", instagram: ig ? ig.url : "", rating: Number(lead.rating != null ? lead.rating : lead.review_rating) || 0, reviews: Number(lead.reviews != null ? lead.reviews : lead.review_count) || 0 };
     await store.wa.setConv(key, { name: entry.name, number: jidNumber, place, ...(campaign === "ugc" ? { campaign: "ugc", ...(batch ? { batch } : {}) } : {}), auto: true, replies: 0, status: "aguardando", resumo: "", proximo: "", updatedAt: entry.at,
       messages: (audioOut.audio ? [{ from: "nos", text: "(áudio) " + audioOut.script, at: entry.at }] : []).concat({ from: "nos", text, at: entry.at }) });
     const prev = contacts[key] || {};

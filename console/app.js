@@ -736,17 +736,21 @@
   function initials(n) { return (String(n || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(w => w.length > 2 || /\d/.test(w)).slice(0, 2).map(w => w[0]).join("") || "?").toUpperCase(); }
   // Onde fica o hotel: vem gravado na conversa (envios novos) ou da lista de Lugares.
   function placeOf(c) {
-    if (c.place && (c.place.address || c.place.city || c.place.mapsUrl)) return c.place;
     const hit = places.byKey && places.byKey.get(c.key);
+    const nota = hit ? { rating: Number(hit.lead.review_rating || hit.lead.rating) || 0, reviews: Number(hit.lead.review_count || hit.lead.reviews) || 0 } : {};
+    if (c.place && (c.place.address || c.place.city || c.place.mapsUrl)) return c.place.rating ? c.place : { ...c.place, ...nota };
     if (!hit) return null;
     const l = hit.lead, ig = S.instagramProfile(l);
-    return { address: l.address || "", city: l.city || "", state: ufOf(l), category: l.category || "", mapsUrl: S.safeUrl(l.mapsUrl) || "", website: S.safeUrl(l.website) || "", instagram: ig ? ig.url : "" };
+    return { address: l.address || "", city: l.city || "", state: ufOf(l), category: l.category || "", mapsUrl: S.safeUrl(l.mapsUrl) || "", website: S.safeUrl(l.website) || "", instagram: ig ? ig.url : "", ...nota };
   }
   function placeHtml(c, full) {
     const p = placeOf(c); if (!p) return "";
     const where = [p.city, p.state].filter(Boolean).join(" - ");
-    const links = [p.mapsUrl ? '<a href="' + esc(p.mapsUrl) + '" target="_blank" rel="noopener">Ver no mapa</a>' : "", p.instagram ? '<a href="' + esc(p.instagram) + '" target="_blank" rel="noopener">Instagram</a>' : "", full && p.website && !/instagram\.com/.test(p.website) ? '<a href="' + esc(p.website) + '" target="_blank" rel="noopener">Site</a>' : ""].filter(Boolean).join(" · ");
-    return '<div class="cplace">📍 ' + (where ? "<b>" + esc(where) + "</b>" : "") + (p.address && (full || !where) ? (where ? " · " : "") + esc(p.address) : "") + (p.category ? ' <span class="muted">(' + esc(p.category) + ")</span>" : "") + (links ? '<div class="clinks">' + links + "</div>" : "") + "</div>";
+    const nome = (c && c.name) || "";
+    const booking = nome && !/ugc/.test(c.campaign || "") ? "https://www.booking.com/searchresults.pt-br.html?ss=" + encodeURIComponent(nome + (p.city ? " " + p.city : "")) : "";
+    const nota = Number(p.rating) > 0 ? '<span class="nota">★ ' + Number(p.rating).toFixed(1).replace(".", ",") + (p.reviews ? " · " + Number(p.reviews).toLocaleString("pt-BR") + " avaliações no Google" : "") + "</span> " : "";
+    const links = [p.mapsUrl ? '<a href="' + esc(p.mapsUrl) + '" target="_blank" rel="noopener">Avaliações no Google</a>' : "", booking ? '<a href="' + esc(booking) + '" target="_blank" rel="noopener">Ver no Booking</a>' : "", p.instagram ? '<a href="' + esc(p.instagram) + '" target="_blank" rel="noopener">Instagram</a>' : "", full && p.website && !/instagram\.com/.test(p.website) ? '<a href="' + esc(p.website) + '" target="_blank" rel="noopener">Site</a>' : ""].filter(Boolean).join(" · ");
+    return '<div class="cplace">📍 ' + (where ? "<b>" + esc(where) + "</b>" : "") + (p.address && (full || !where) ? (where ? " · " : "") + esc(p.address) : "") + (p.category ? ' <span class="muted">(' + esc(p.category) + ")</span>" : "") + (nota ? "<div>" + nota + "</div>" : "") + (links ? '<div class="clinks">' + links + "</div>" : "") + "</div>";
   }
   function convRow(c, extra) {
     const lastM = (c.last || []).slice(-1)[0];
@@ -790,7 +794,7 @@
     ];
     if (!convUi.filter || !F.concat([["todas"]]).some(f => f[0] === convUi.filter)) convUi.filter = (F.find(f => f[0] !== "faltam" && f[3].length) || F[4])[0];
     $("convTabs").className = "fgrid";
-    $("convTabs").innerHTML = F.map(f => '<button type="button" data-cf="' + f[0] + '" class="fc ' + f[4] + (convUi.filter === f[0] ? " on" : "") + '"><b>' + (f[5] != null ? f[5] : f[3].length) + "</b><span>" + f[1] + " " + T(f[2]) + "</span></button>").join("") +
+    $("convTabs").innerHTML = F.map(f => '<button type="button" data-cf="' + f[0] + '" class="fc ' + f[4] + (convUi.filter === f[0] ? " on" : "") + '"><b>' + (f[5] != null ? f[5] : f[3].length) + "</b><span>" + T(f[2]) + "</span></button>").join("") +
       '<button type="button" data-cf="todas" class="fc f0' + (convUi.filter === "todas" ? " on" : "") + '"><b>' + all.length + "</b><span>Todos</span></button>";
     const cur = F.find(f => f[0] === convUi.filter);
     const empty = { fechar: "Ninguém pronto pra fechar ainda. Quando um hotel topar, aparece aqui.", voce: "Nada pra você agora. Quando a IA precisar de ajuda, aparece aqui.", querem: "Nenhum hotel interessado ainda.", conversa: "Nenhuma conversa rolando agora.", semresp: "Todo mundo que recebeu a mensagem já respondeu.", faltam: "A fila está vazia. A busca automática coloca hotéis novos aqui.", todas: "Nenhuma conversa ainda." };
