@@ -615,7 +615,7 @@ test("disparo automático: fila filtra e envia um por vez dentro dos limites", a
       const leads = [
         { name: "Pousada A da Serra", phone: "15 99111-1111", mapsUrl: "a" },
         { name: "Hotel Sem Fone", mapsUrl: "b" },
-        { name: "Hotel Sem Zap", phone: "15 99000-0000", mapsUrl: "c" },
+        { name: "Hotel Fazenda Sem Zap", phone: "15 99000-0000", mapsUrl: "c" },
         { name: "Resort D", phone: "15 99222-2222", mapsUrl: "d" }
       ];
       let res = mockRes();
@@ -642,7 +642,7 @@ test("disparo automático: fila filtra e envia um por vez dentro dos limites", a
       assert.equal(sent.length, 2);
       assert.equal(await store.wa.queueLen(), 0);
       // pausa segura a fila
-      await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads: [{ name: "Pousada E", phone: "15 99333-3333", mapsUrl: "e" }] } }), mockRes());
+      await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads: [{ name: "Pousada E Eco", phone: "15 99333-3333", mapsUrl: "e" }] } }), mockRes());
       await store.wa.setPaused(true);
       await store.wa.recordSent("x", "0", 0);
       r = await disp.tick();
