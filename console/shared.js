@@ -197,6 +197,22 @@
   // eco, trilha, spa, eventos...) e bem avaliado. Hotelzinho comum de cidade fica de fora.
   const RUIM = /camping|campismo|hostel|albergue|motel|pens[aã]o|dormit|quartos? para|kitnet|rep[uú]blica|econ[oô]mic|budget|pernoite|rodovi[aá]ria|\bposto\b|hospedaria|alojamento|casa de h[oó]spedes|flat\b|aluguel|temporada/;
   const TOP = /resort|boutique|fazenda|\bspa\b|\beco|lodge|glamping|villa|vin[ií]cola|termas|thermas|chal[eé]|charme|trilha|cachoeira|aventura|ecoturismo|lago|serra|montanha|ref[uú]gio|luxo|premium|eventos|casamento|golf|rafting|c[aâ]nion|caverna|bangal|cabana|cabin|praia|beach|mirante|natureza|bosque|vale\b|cervejaria|haras|wellness|experi[eê]ncia/;
+  // Itapeva: até ~70 km entra quase todo hotel/pousada decente; mais longe, só high ticket (gasto de combustível).
+  const BASE = { lat: -23.982, lon: -48.876 };
+  const PERTO = /itapeva|itarar[eé]|itaber[aá]|buri\b|taquariva[ií]|nova campina|ribeir[aã]o branco|ribeir[aã]o grande|guapiara|cap[aã]o bonito|bom sucesso de itarar[eé]|riversul|coronel macedo|itapor[aã]|taquarituba/;
+  function kmBase(l) {
+    const lat = Number(l.latitude != null ? l.latitude : l.lat), lon = Number(l.longitude != null ? l.longitude : (l.longtitude != null ? l.longtitude : l.lon));
+    if (!lat || !lon) return null;
+    const r = Math.PI / 180, dLat = (lat - BASE.lat) * r, dLon = (lon - BASE.lon) * r;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(BASE.lat * r) * Math.cos(lat * r) * Math.sin(dLon / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(a));
+  }
+  function hotelPerto(lead) {
+    const l = lead || {};
+    const km = kmBase(l);
+    if (km != null) return km <= 70;
+    return PERTO.test([l.city, l.address].join(" ").toLowerCase());
+  }
   function hotelTop(lead) {
     const l = lead || {};
     const t = [l.name, l.title, l.category, Array.isArray(l.categories) ? l.categories.join(" ") : l.categories, l.description].join(" ").toLowerCase();
@@ -205,17 +221,18 @@
     const nota = Number(l.rating != null ? l.rating : l.review_rating);
     const qtd = Number(l.reviews != null ? l.reviews : l.review_count);
     const preco = String(l.priceRange || l.price_range || "").trim();
+    if (hotelPerto(l)) return !(nota > 0) || nota >= 4.0; // perto: só tira motel/camping/hostel e mal avaliado
     if (/^\$$|^R\$$/.test(preco)) return false;
     if (nota > 0) {
-      // Bem avaliado já entra (hotel decente, não precisa ser luxo); lugar com experiência tem um pouco mais de folga.
-      if (nota >= 4.5 && qtd >= 30) return true;
-      return top && nota >= 4.3 && qtd >= 20;
+      if (nota < 4.5 || !(qtd >= 50)) return false;
+      return top || (nota >= 4.7 && qtd >= 300);
     }
     return top;
   }
 
+
   return {
-    hotelTop, signatureBlock, withSignature,
+    hotelTop, hotelPerto, signatureBlock, withSignature,
     CONTACT_STATES, STATE_IDS, CONTACTED_STATES, TERMS_FIELDS, DEFAULT_TERMS,
     digits, safeUrl, brazilPhone, whatsappTarget, whatsappUrl, instagramProfile,
     leadKey, leadName, cleanTerms, missingTerms, lodgingType, lodgingArticle

@@ -3,7 +3,7 @@
 // Roda a cada chamada do disparo (cron de 5 em 5 min). Só uma busca por vez.
 const shared = require("../shared.js");
 
-const PREMIUM = ["Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ribeirão Grande, SP", "Itapeva, SP", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG"];
+const PREMIUM = ["Itapeva, SP", "Capão Bonito, SP", "Itararé, SP", "Buri, SP", "Itaberá, SP", "Guapiara, SP", "Ribeirão Branco, SP", "Ribeirão Grande, SP", "Taquarivaí, SP", "Nova Campina, SP", "Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG"];
 const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
 function engine() {
@@ -32,7 +32,7 @@ async function enqueue(store, leads) {
     const c = contacts[key];
     if (c && shared.CONTACTED_STATES.includes(c.state)) continue;
     if (await store.wa.alreadySent(target.number)) continue;
-    items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId, rating: lead.rating != null ? lead.rating : lead.review_rating, reviews: lead.reviews != null ? lead.reviews : lead.review_count, priceRange: lead.priceRange || lead.price_range }, addedAt: new Date().toISOString(), auto: true });
+    items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId, rating: lead.rating != null ? lead.rating : lead.review_rating, reviews: lead.reviews != null ? lead.reviews : lead.review_count, priceRange: lead.priceRange || lead.price_range, latitude: lead.latitude, longitude: lead.longitude != null ? lead.longitude : lead.longtitude }, addedAt: new Date().toISOString(), auto: true });
   }
   return store.wa.queueAdd(items, false);
 }
@@ -70,9 +70,9 @@ async function step(store) {
   if (hotels >= Math.max(cfg.min || 20, 100)) return null;
   // Destinos com hotel de experiência primeiro (turismo, serra, eco, resort), depois as regiões do painel.
   const regions = [...new Set([...PREMIUM, ...cfg.regions])];
-  const idx = (Number(cfg.pidx) || 0) % regions.length;
+  const idx = (Number(cfg.ridx) || 0) % regions.length;
   const region = regions[idx];
-  await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, pidx: idx + 1 } });
+  await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, ridx: idx + 1 } });
   const g = await geocode(region);
   if (!g) return { refill: "não achei " + region };
   const OLD = /^hotel, pousada, resort, hotel fazenda$/i;
