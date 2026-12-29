@@ -207,8 +207,9 @@
     const preco = String(l.priceRange || l.price_range || "").trim();
     if (/^\$$|^R\$$/.test(preco)) return false;
     if (nota > 0) {
-      if (nota < 4.5 || !(qtd >= 50)) return false;
-      return top || (nota >= 4.7 && qtd >= 300);
+      // Bem avaliado já entra (hotel decente, não precisa ser luxo); lugar com experiência tem um pouco mais de folga.
+      if (nota >= 4.5 && qtd >= 30) return true;
+      return top && nota >= 4.3 && qtd >= 20;
     }
     return top;
   }
