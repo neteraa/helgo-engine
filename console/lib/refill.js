@@ -64,8 +64,9 @@ async function step(store) {
 
   // 2) Fila de hotéis baixa? Começa a próxima região do rodízio.
   const queue = await store.wa.queuePeek(500);
-  const hotels = queue.filter(q => q.campaign !== "ugc").length;
-  if (hotels >= (cfg.min || 20)) return null;
+  // Conta só hotel high ticket (os comuns saem da fila sem envio). Busca até ter pelo menos 100 na fila.
+  const hotels = queue.filter(q => q.campaign !== "ugc" && shared.hotelTop(q.lead)).length;
+  if (hotels >= Math.max(cfg.min || 20, 100)) return null;
   const idx = (Number(cfg.idx) || 0) % cfg.regions.length;
   const region = cfg.regions[idx];
   await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, idx: idx + 1 } });
