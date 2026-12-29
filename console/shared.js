@@ -196,7 +196,7 @@
   // Filtro de hotel "high ticket": lugar com experiência (resort, hotel fazenda,
   // eco, trilha, spa, eventos...) e bem avaliado. Hotelzinho comum de cidade fica de fora.
   const RUIM = /camping|campismo|hostel|albergue|motel|pens[aã]o|dormit|quartos? para|kitnet|rep[uú]blica|econ[oô]mic|budget|pernoite|rodovi[aá]ria|\bposto\b|hospedaria|alojamento|casa de h[oó]spedes|flat\b|aluguel|temporada/;
-  const TOP = /resort|boutique|fazenda|\bspa\b|\beco|lodge|glamping|villa|vin[ií]cola|termas|thermas|chal[eé]|charme|trilha|cachoeira|aventura|ecoturismo|lago|serra|montanha|ref[uú]gio|luxo|premium|grand|palace|eventos|casamento|golf|rafting|c[aâ]nion|caverna|bangal|cabana|cabin|praia|beach|mirante|natureza|bosque|vale\b|cervejaria|haras|wellness|experi[eê]ncia/;
+  const TOP = /resort|boutique|fazenda|\bspa\b|\beco|lodge|glamping|villa|vin[ií]cola|termas|thermas|chal[eé]|charme|trilha|cachoeira|aventura|ecoturismo|lago|serra|montanha|ref[uú]gio|luxo|premium|eventos|casamento|golf|rafting|c[aâ]nion|caverna|bangal|cabana|cabin|praia|beach|mirante|natureza|bosque|vale\b|cervejaria|haras|wellness|experi[eê]ncia/;
   function hotelTop(lead) {
     const l = lead || {};
     const t = [l.name, l.title, l.category, Array.isArray(l.categories) ? l.categories.join(" ") : l.categories, l.description].join(" ").toLowerCase();
