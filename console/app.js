@@ -746,11 +746,8 @@
   function placeHtml(c, full) {
     const p = placeOf(c); if (!p) return "";
     const where = [p.city, p.state].filter(Boolean).join(" - ");
-    const nome = (c && c.name) || "";
-    const booking = nome && !/ugc/.test(c.campaign || "") ? "https://www.booking.com/searchresults.pt-br.html?ss=" + encodeURIComponent(nome + (p.city ? " " + p.city : "")) : "";
-    const nota = Number(p.rating) > 0 ? '<span class="nota">★ ' + Number(p.rating).toFixed(1).replace(".", ",") + (p.reviews ? " · " + Number(p.reviews).toLocaleString("pt-BR") + " avaliações no Google" : "") + "</span> " : "";
-    const links = [p.mapsUrl ? '<a href="' + esc(p.mapsUrl) + '" target="_blank" rel="noopener">Avaliações no Google</a>' : "", booking ? '<a href="' + esc(booking) + '" target="_blank" rel="noopener">Ver no Booking</a>' : "", p.instagram ? '<a href="' + esc(p.instagram) + '" target="_blank" rel="noopener">Instagram</a>' : "", full && p.website && !/instagram\.com/.test(p.website) ? '<a href="' + esc(p.website) + '" target="_blank" rel="noopener">Site</a>' : ""].filter(Boolean).join(" · ");
-    return '<div class="cplace">📍 ' + (where ? "<b>" + esc(where) + "</b>" : "") + (p.address && (full || !where) ? (where ? " · " : "") + esc(p.address) : "") + (p.category ? ' <span class="muted">(' + esc(p.category) + ")</span>" : "") + (nota ? "<div>" + nota + "</div>" : "") + (links ? '<div class="clinks">' + links + "</div>" : "") + "</div>";
+    const links = [p.mapsUrl ? '<a href="' + esc(p.mapsUrl) + '" target="_blank" rel="noopener">Ver no mapa</a>' : "", p.instagram ? '<a href="' + esc(p.instagram) + '" target="_blank" rel="noopener">Instagram</a>' : "", full && p.website && !/instagram\.com/.test(p.website) ? '<a href="' + esc(p.website) + '" target="_blank" rel="noopener">Site</a>' : ""].filter(Boolean).join(" · ");
+    return '<div class="cplace">📍 ' + (where ? "<b>" + esc(where) + "</b>" : "") + (p.address && (full || !where) ? (where ? " · " : "") + esc(p.address) : "") + (p.category ? ' <span class="muted">(' + esc(p.category) + ")</span>" : "") + (links ? '<div class="clinks">' + links + "</div>" : "") + "</div>";
   }
   function convRow(c, extra) {
     const lastM = (c.last || []).slice(-1)[0];
