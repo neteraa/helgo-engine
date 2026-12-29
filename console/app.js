@@ -791,7 +791,7 @@
     if (!convUi.filter || !F.concat([["todas"]]).some(f => f[0] === convUi.filter)) convUi.filter = (F.find(f => f[0] !== "faltam" && f[3].length) || F[4])[0];
     $("convTabs").className = "fgrid";
     $("convTabs").innerHTML = F.map(f => '<button type="button" data-cf="' + f[0] + '" class="fc ' + f[4] + (convUi.filter === f[0] ? " on" : "") + '"><b>' + (f[5] != null ? f[5] : f[3].length) + "</b><span>" + f[1] + " " + T(f[2]) + "</span></button>").join("") +
-      '<button type="button" data-cf="todas" class="fc f0' + (convUi.filter === "todas" ? " on" : "") + '"><b>' + all.length + "</b><span>📂 Todos</span></button>";
+      '<button type="button" data-cf="todas" class="fc f0' + (convUi.filter === "todas" ? " on" : "") + '"><b>' + all.length + "</b><span>Todos</span></button>";
     const cur = F.find(f => f[0] === convUi.filter);
     const empty = { fechar: "Ninguém pronto pra fechar ainda. Quando um hotel topar, aparece aqui.", voce: "Nada pra você agora. Quando a IA precisar de ajuda, aparece aqui.", querem: "Nenhum hotel interessado ainda.", conversa: "Nenhuma conversa rolando agora.", semresp: "Todo mundo que recebeu a mensagem já respondeu.", faltam: "A fila está vazia. A busca automática coloca hotéis novos aqui.", todas: "Nenhuma conversa ainda." };
     if (convUi.filter === "faltam") {
@@ -800,7 +800,7 @@
       const shown = convUi.filter === "todas" ? all : cur[3];
       $("waConvs").innerHTML = shown.length ? shown.map(c => convRow(c, ["fechar", "voce", "querem"].includes(convUi.filter))).join("") : '<div class="muted" style="padding:10px 8px">' + T(empty[convUi.filter]) + "</div>";
     }
-    $("convTitle").textContent = cur ? cur[1] + " " + T(cur[2]) : "📂 Todos";
+    $("convTitle").textContent = cur ? T(cur[2]) : "Todos";
     $("waDone").innerHTML = "";
     $("waHotList").innerHTML = groups.interessados.length ? groups.interessados.map(c => convRow(c, true)).join("") : '<div class="muted">' + T("Nada por enquanto.") + "</div>";
     if (convUi.open) refreshChatHead();
