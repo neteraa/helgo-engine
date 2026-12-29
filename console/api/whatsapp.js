@@ -110,17 +110,18 @@ module.exports = async (req, res) => {
     if (body.action === "queue-add") {
       const leads = Array.isArray(body.leads) ? body.leads.slice(0, 500) : [];
       const contacts = await store.getContacts();
-      const skipped = { semTelefone: 0, jaContatado: 0, jaEnviado: 0 };
+      const skipped = { semTelefone: 0, jaContatado: 0, jaEnviado: 0, simples: 0 };
       const items = [];
       for (const lead of leads) {
         if (!lead || typeof lead !== "object" || !shared.leadName(lead)) continue;
         const key = shared.leadKey(lead);
         const target = shared.whatsappTarget(lead);
         if (!target) { skipped.semTelefone++; continue; }
+        if (body.campaign !== "ugc" && !shared.hotelTop(lead)) { skipped.simples++; continue; }
         const c = contacts[key];
         if (c && shared.CONTACTED_STATES.includes(c.state)) { skipped.jaContatado++; continue; }
         if (await store.wa.alreadySent(target.number)) { skipped.jaEnviado++; continue; }
-        items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString(), ...(body.campaign === "ugc" ? { campaign: "ugc", batch: body.batch && body.batch.id ? { id: String(body.batch.id).slice(0, 40), name: String(body.batch.name || "").slice(0, 120) } : undefined } : {}) });
+        items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId, rating: lead.rating != null ? lead.rating : lead.review_rating, reviews: lead.reviews != null ? lead.reviews : lead.review_count, priceRange: lead.priceRange || lead.price_range }, addedAt: new Date().toISOString(), ...(body.campaign === "ugc" ? { campaign: "ugc", batch: body.batch && body.batch.id ? { id: String(body.batch.id).slice(0, 40), name: String(body.batch.name || "").slice(0, 120) } : undefined } : {}) });
       }
       const added = await store.wa.queueAdd(items, body.campaign === "ugc");
       return res.status(200).json({ added, already: items.length - added, skipped, queue: await store.wa.queueLen() });
@@ -290,7 +291,7 @@ module.exports = async (req, res) => {
       else if (body.autoRefill && typeof body.autoRefill === "object") {
         const a = body.autoRefill, regions = (Array.isArray(a.regions) ? a.regions : []).map(r => String(r || "").trim().slice(0, 80)).filter(Boolean).slice(0, 60);
         if (!regions.length) return res.status(400).json({ error: "Informe as regiões para buscar hotéis." });
-        next.autoRefill = { on: a.on !== false, regions, keywords: String(a.keywords || "hotel, pousada, resort, hotel fazenda").slice(0, 120), min: Math.max(5, Math.min(100, Number(a.min) || 20)), idx: Number((prev.autoRefill || {}).idx) || 0 };
+        next.autoRefill = { on: a.on !== false, regions, keywords: String(a.keywords || "resort, hotel fazenda, pousada de charme, eco resort, glamping").slice(0, 120), min: Math.max(5, Math.min(100, Number(a.min) || 20)), idx: Number((prev.autoRefill || {}).idx) || 0 };
       }
       if (body.boost === null) delete next.boost;
       else if (body.boost && typeof body.boost === "object") {

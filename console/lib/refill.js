@@ -27,10 +27,11 @@ async function enqueue(store, leads) {
     if (/closed|fechad/i.test(String(lead.status || ""))) continue;
     const key = shared.leadKey(lead), target = shared.whatsappTarget(lead);
     if (!target || target.landline) continue;
+    if (!shared.hotelTop(lead)) continue; // só hotel com experiência / high ticket
     const c = contacts[key];
     if (c && shared.CONTACTED_STATES.includes(c.state)) continue;
     if (await store.wa.alreadySent(target.number)) continue;
-    items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId }, addedAt: new Date().toISOString(), auto: true });
+    items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId, rating: lead.rating != null ? lead.rating : lead.review_rating, reviews: lead.reviews != null ? lead.reviews : lead.review_count, priceRange: lead.priceRange || lead.price_range }, addedAt: new Date().toISOString(), auto: true });
   }
   return store.wa.queueAdd(items, false);
 }
@@ -70,7 +71,9 @@ async function step(store) {
   await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, idx: idx + 1 } });
   const g = await geocode(region);
   if (!g) return { refill: "não achei " + region };
-  const keywords = String(cfg.keywords || "hotel, pousada, resort, hotel fazenda").split(",").map(k => k.trim()).filter(Boolean).slice(0, 5);
+  const OLD = /^hotel, pousada, resort, hotel fazenda$/i;
+  const raw = String(cfg.keywords || "").trim();
+  const keywords = (raw && !OLD.test(raw) ? raw : "resort, hotel fazenda, pousada de charme, eco resort, glamping").split(",").map(k => k.trim()).filter(Boolean).slice(0, 5);
   const payload = { keywords, lat: Number(g.lat.toFixed(5)), lon: Number(g.lon.toFixed(5)), radius_m: 40000, zoom: 15, lang: "pt-BR", enrich: true, max_minutes: 20, name: "Auto · " + keywords.join(", ") + " — " + region };
   const r = await up("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const data = await r.json().catch(() => ({}));

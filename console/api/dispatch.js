@@ -81,9 +81,12 @@ async function tickSend() {
   if ((await evo.connectionState()) !== "open") return { skipped: "chip desconectado" };
 
   // Pula quem não dá para enviar (já contatado, sem WhatsApp...) e tenta o próximo.
+  let simples = 0;
   for (let tries = 0; tries < 5; tries++) {
     const it = await store.wa.queuePop();
     if (!it) return { skipped: "fila vazia" };
+    // Hotel comum (sem experiência / mal avaliado) sai da fila sem envio e não gasta tentativa.
+    if (it.campaign !== "ugc" && !shared.hotelTop(it.lead) && simples++ < 80) { tries--; await store.wa.log({ at: now.toISOString(), key: it.key, name: (it.lead && (it.lead.name || it.lead.title)) || "", result: "pulado", detail: "hotel comum (fora do padrão high ticket)" }); continue; }
     if (it.campaign !== "ugc" && !termsOk) { await store.wa.queuePushFront(it); return { skipped: "condições da permuta não confirmadas" }; }
     const out = await dispatch.sendToLead({ key: it.key, lead: it.lead, text: () => messageFor(it.lead, it.campaign), cfg, campaign: it.campaign, batch: it.batch });
     if (out.status === 200) return { sent: it.lead && (it.lead.name || it.lead.title), audio: out.body.audio };

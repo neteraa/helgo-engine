@@ -192,8 +192,29 @@
     return body + "\n\n" + sig;
   }
 
+
+  // Filtro de hotel "high ticket": lugar com experiência (resort, hotel fazenda,
+  // eco, trilha, spa, eventos...) e bem avaliado. Hotelzinho comum de cidade fica de fora.
+  const RUIM = /camping|campismo|hostel|albergue|motel|pens[aã]o|dormit|quartos? para|kitnet|rep[uú]blica|econ[oô]mic|budget|pernoite|rodovi[aá]ria|\bposto\b|hospedaria|alojamento|casa de h[oó]spedes|flat\b|aluguel|temporada/;
+  const TOP = /resort|boutique|fazenda|\bspa\b|\beco|lodge|glamping|villa|vin[ií]cola|termas|thermas|chal[eé]|charme|trilha|cachoeira|aventura|ecoturismo|lago|serra|montanha|ref[uú]gio|luxo|premium|grand|palace|eventos|casamento|golf|rafting|c[aâ]nion|caverna|bangal|cabana|cabin|praia|beach|mirante|natureza|bosque|vale\b|cervejaria|haras|wellness|experi[eê]ncia/;
+  function hotelTop(lead) {
+    const l = lead || {};
+    const t = [l.name, l.title, l.category, Array.isArray(l.categories) ? l.categories.join(" ") : l.categories, l.description].join(" ").toLowerCase();
+    if (RUIM.test(t)) return false;
+    const top = TOP.test(t);
+    const nota = Number(l.rating != null ? l.rating : l.review_rating);
+    const qtd = Number(l.reviews != null ? l.reviews : l.review_count);
+    const preco = String(l.priceRange || l.price_range || "").trim();
+    if (/^\$$|^R\$$/.test(preco)) return false;
+    if (nota > 0) {
+      if (nota < 4.5 || !(qtd >= 50)) return false;
+      return top || (nota >= 4.7 && qtd >= 300);
+    }
+    return top;
+  }
+
   return {
-    signatureBlock, withSignature,
+    hotelTop, signatureBlock, withSignature,
     CONTACT_STATES, STATE_IDS, CONTACTED_STATES, TERMS_FIELDS, DEFAULT_TERMS,
     digits, safeUrl, brazilPhone, whatsappTarget, whatsappUrl, instagramProfile,
     leadKey, leadName, cleanTerms, missingTerms, lodgingType, lodgingArticle
