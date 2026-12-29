@@ -774,20 +774,41 @@
     $("waHot").textContent = groups.interessados.length;
     renderBigAlert(all.filter(c => c.alert));
     renderBatches(w);
-    if (!convUi.filter) convUi.filter = groups.interessados.length ? "interessados" : "responderam";
-    const tabs = [["interessados", "Interessados"], ["responderam", "Responderam"], ["aguardando", "Não responderam"], ["todas", "Todas"]];
-    $("convTabs").innerHTML = tabs.map(([k, l]) => '<button type="button" data-cf="' + k + '" class="' + (convUi.filter === k ? "on" : "") + '">' + l + "<i>" + (k === "todas" ? all.length : groups[k].length) + "</i></button>").join("");
-    const shown = convUi.filter === "todas" ? all : groups[convUi.filter];
+    // Cartões grandes e simples: toca e a lista aparece logo abaixo.
     const T = t => app.mode === "ugc" ? t.replace(/hotéis/g, "empresas").replace(/hotel/g, "empresa") : t;
-    const empty = { interessados: "Nenhum interessado ainda. Quando um hotel demonstrar interesse, aparece aqui.", responderam: "Nenhum hotel respondeu ainda.", aguardando: "Todo mundo que recebeu a mensagem já respondeu.", todas: "Nenhuma conversa ainda." };
-    $("waConvs").innerHTML = shown.length ? shown.map(c => convRow(c, false)).join("") : '<div class="muted" style="padding:10px 8px">' + T(empty[convUi.filter]) + "</div>";
+    const ugcMode = app.mode === "ugc";
+    const fila = (w.queueNext || []).filter((n, i) => ((w.queueCamp || [])[i] === "ugc") === ugcMode);
+    const filaTotal = ugcMode ? (w.queueUgc || fila.length) : Math.max(0, (w.queue || 0) - (w.queueUgc || 0));
+    const by = st => all.filter(c => st.includes(c.status));
+    const F = [
+      ["fechar", "🔥", "Prontos pra fechar", by(["pronto_para_fechar"]), "f1"],
+      ["voce", "🙋", "Precisam de você", by(["precisa_humano"]), "f2"],
+      ["querem", "😍", "Querem fechar", by(["interessado"]), "f3"],
+      ["conversa", "💬", "Conversando", by(["conversando", "retomar_depois", "atendente_automatico"]), "f4"],
+      ["semresp", "⏳", "Sem resposta", by(["aguardando"]), "f5"],
+      ["faltam", "📋", "Faltam enviar", fila, "f6", filaTotal]
+    ];
+    if (!convUi.filter || !F.concat([["todas"]]).some(f => f[0] === convUi.filter)) convUi.filter = (F.find(f => f[0] !== "faltam" && f[3].length) || F[4])[0];
+    $("convTabs").className = "fgrid";
+    $("convTabs").innerHTML = F.map(f => '<button type="button" data-cf="' + f[0] + '" class="fc ' + f[4] + (convUi.filter === f[0] ? " on" : "") + '"><b>' + (f[5] != null ? f[5] : f[3].length) + "</b><span>" + f[1] + " " + T(f[2]) + "</span></button>").join("") +
+      '<button type="button" data-cf="todas" class="fc f0' + (convUi.filter === "todas" ? " on" : "") + '"><b>' + all.length + "</b><span>📂 Todos</span></button>";
+    const cur = F.find(f => f[0] === convUi.filter);
+    const empty = { fechar: "Ninguém pronto pra fechar ainda. Quando um hotel topar, aparece aqui.", voce: "Nada pra você agora. Quando a IA precisar de ajuda, aparece aqui.", querem: "Nenhum hotel interessado ainda.", conversa: "Nenhuma conversa rolando agora.", semresp: "Todo mundo que recebeu a mensagem já respondeu.", faltam: "A fila está vazia. A busca automática coloca hotéis novos aqui.", todas: "Nenhuma conversa ainda." };
+    if (convUi.filter === "faltam") {
+      $("waConvs").innerHTML = fila.length ? fila.slice(0, 100).map(n => '<div class="crow qrow"><div class="avatar">' + esc(initials(n)) + '</div><div class="cmain"><div class="cname">' + esc(n) + '</div><div class="clast">Ainda não recebeu mensagem</div></div></div>').join("") + (filaTotal > fila.length ? '<div class="muted" style="padding:8px">e mais ' + (filaTotal - fila.length) + "…</div>" : "") : '<div class="muted" style="padding:10px 8px">' + T(empty.faltam) + "</div>";
+    } else {
+      const shown = convUi.filter === "todas" ? all : cur[3];
+      $("waConvs").innerHTML = shown.length ? shown.map(c => convRow(c, ["fechar", "voce", "querem"].includes(convUi.filter))).join("") : '<div class="muted" style="padding:10px 8px">' + T(empty[convUi.filter]) + "</div>";
+    }
+    $("convTitle").textContent = cur ? cur[1] + " " + T(cur[2]) : "📂 Todos";
     $("waDone").innerHTML = "";
-    $("waHotList").innerHTML = groups.interessados.length ? groups.interessados.map(c => convRow(c, true)).join("") : '<div class="muted">' + T("Nada por enquanto. Quando um hotel topar ou perguntar algo que a IA não sabe, aparece aqui.") + "</div>";
+    $("waHotList").innerHTML = groups.interessados.length ? groups.interessados.map(c => convRow(c, true)).join("") : '<div class="muted">' + T("Nada por enquanto.") + "</div>";
     if (convUi.open) refreshChatHead();
   }
   $("convTabs").addEventListener("click", ev => {
     const b = ev.target.closest("button[data-cf]"); if (!b) return;
     convUi.filter = b.dataset.cf; renderConvs(app.wa || {});
+    try { $("convTitle").scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
   });
   document.addEventListener("click", ev => {
     if (ev.target.closest("a")) return;
@@ -1475,9 +1496,9 @@
       await loadState();
       renderTermsForm();
       updateContactedMetric();
-      let tab = "lugares";
-      try { tab = localStorage.getItem("hp_tab") || "lugares"; } catch {}
-      showTab(document.querySelector('[data-pane="' + tab + '"]') ? tab : "lugares");
+      let tab = "whatsapp";
+      try { tab = localStorage.getItem("hp_tab") || "whatsapp"; } catch {}
+      showTab(document.querySelector('[data-pane="' + tab + '"]') ? tab : "whatsapp");
       applyMode();
       await Promise.all([health(), refresh(), waRefresh()]);
       loadPlaces(false).then(() => app.wa && renderConvs(app.wa)).catch(() => {});
