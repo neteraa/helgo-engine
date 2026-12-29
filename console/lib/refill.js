@@ -3,6 +3,7 @@
 // Roda a cada chamada do disparo (cron de 5 em 5 min). Só uma busca por vez.
 const shared = require("../shared.js");
 
+const PREMIUM = ["Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ribeirão Grande, SP", "Itapeva, SP", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG"];
 const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
 function engine() {
@@ -67,9 +68,11 @@ async function step(store) {
   // Conta só hotel high ticket (os comuns saem da fila sem envio). Busca até ter pelo menos 100 na fila.
   const hotels = queue.filter(q => q.campaign !== "ugc" && shared.hotelTop(q.lead)).length;
   if (hotels >= Math.max(cfg.min || 20, 100)) return null;
-  const idx = (Number(cfg.idx) || 0) % cfg.regions.length;
-  const region = cfg.regions[idx];
-  await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, idx: idx + 1 } });
+  // Destinos com hotel de experiência primeiro (turismo, serra, eco, resort), depois as regiões do painel.
+  const regions = [...new Set([...PREMIUM, ...cfg.regions])];
+  const idx = (Number(cfg.pidx) || 0) % regions.length;
+  const region = regions[idx];
+  await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, pidx: idx + 1 } });
   const g = await geocode(region);
   if (!g) return { refill: "não achei " + region };
   const OLD = /^hotel, pousada, resort, hotel fazenda$/i;
