@@ -613,7 +613,7 @@ test("disparo automático: fila filtra e envia um por vez dentro dos limites", a
       const cookie = "hp_session=" + auth.createSession();
       await store.setTerms({ apresentacao: "Sou a Aline", confirmed: true });
       const leads = [
-        { name: "Pousada A", phone: "15 99111-1111", mapsUrl: "a" },
+        { name: "Pousada A da Serra", phone: "15 99111-1111", mapsUrl: "a" },
         { name: "Hotel Sem Fone", mapsUrl: "b" },
         { name: "Hotel Sem Zap", phone: "15 99000-0000", mapsUrl: "c" },
         { name: "Resort D", phone: "15 99222-2222", mapsUrl: "d" }
@@ -629,9 +629,9 @@ test("disparo automático: fila filtra e envia um por vez dentro dos limites", a
       await wa(mockReq({ method: "POST", cookie, body: { action: "queue-add", leads } }), res);
       assert.equal(res.body.added, 0);
       let r = await disp.tick();
-      assert.equal(r.sent, "Pousada A");
+      assert.equal(r.sent, "Pousada A da Serra");
       assert.equal(sent.length, 1);
-      assert.match(sent[0].text, /Pousada A/);
+      assert.match(sent[0].text, /Pousada A da Serra/);
       r = await disp.tick();
       assert.equal(r.skipped, "aguardando intervalo");
       assert.equal(sent.length, 1);
