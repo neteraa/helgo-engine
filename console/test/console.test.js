@@ -323,7 +323,7 @@ test("envio automático: envia uma vez, registra e bloqueia repetição", async 
       assert.equal(res.statusCode, 200, JSON.stringify(res.body));
       assert.equal(res.body.contact.state, "contato_iniciado");
       assert.equal(res.body.contact.sentVia, "evolution");
-      assert.deepEqual(sent, [{ number: "551591234567", text }]);
+      assert.deepEqual(sent, [{ number: "551591234567", text: text + "\n\nMeu Instagram: https://www.instagram.com/hi.alinegirardi/" }]);
       // mesmo lugar de novo: bloqueado (intervalo e já contatado)
       res = mockRes();
       await handler(mockReq({ method: "POST", cookie, body: { action: "send", key: "k1", text, lead } }), res);
