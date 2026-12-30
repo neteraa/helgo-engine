@@ -51,6 +51,9 @@ async function sendToLead({ key, lead, text, cfg, campaign, batch, manual }) {
     }
     if (typeof text === "function") text = await text();
     text = String(text || "").trim();
+    // Primeira mensagem sempre leva o Instagram da Aline (o hotel quer ver o perfil antes de responder).
+    const igAline = String(process.env.ALINE_INSTAGRAM || "hi.alinegirardi").replace(/^@/, "").trim();
+    if (igAline && !text.toLowerCase().includes(igAline.toLowerCase())) text += "\n\nMeu Instagram: https://www.instagram.com/" + igAline + "/";
     if (text.length < 20 || text.length > 2000) return { status: 400, body: { error: "Mensagem vazia ou longa demais." } };
     let messageId, audioOut = { audio: false };
     try {
