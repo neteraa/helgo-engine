@@ -63,7 +63,7 @@ async function step(store) {
     // Região que não rendeu nada entra em descanso de 7 dias, pro rodízio não ficar preso em cidade esgotada.
     const secas = { ...(st.secas || {}) };
     if (added === 0) secas[st.region] = Date.now(); else delete secas[st.region];
-    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status }, secas, revistos: st.revistos || [] });
+    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status }, secas, revistos: st.revistos || [], avisos: st.avisos, avisosTeam: st.avisosTeam, avisadosNums: st.avisadosNums });
     await store.wa.log({ at: new Date().toISOString(), key: "auto-busca", name: "Busca automática: " + st.region, result: "fila", detail: added + " hotéis novos na fila" });
     return { refill: "fila +" + added + " (" + st.region + ")" };
   }
@@ -125,7 +125,7 @@ async function step(store) {
   const r = await up("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok || !data.id) return { refill: "motor recusou a busca" };
-  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last, secas, revistos: [...revistos].slice(-800) });
+  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last, secas, revistos: [...revistos].slice(-800), avisos: st.avisos, avisosTeam: st.avisosTeam, avisadosNums: st.avisadosNums });
   return { refill: "nova busca: " + region };
 }
 

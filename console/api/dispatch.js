@@ -73,7 +73,7 @@ async function tickSend() {
     if (r) return r;
   }
   if (!qlen) {
-    if (!hotelBlocked) await require("../lib/alerta.js").avisar("fila", "🏨 Aline UGC Hub: a fila de hotéis acabou. A busca automática vai procurar hotéis em outra região; se não chegar ninguém novo em 1 hora, abra o painel e faça uma busca.");
+    if (false && !hotelBlocked) await require("../lib/alerta.js").avisar("fila", "🏨 Aline UGC Hub: a fila de hotéis acabou. A busca automática vai procurar hotéis em outra região; se não chegar ninguém novo em 1 hora, abra o painel e faça uma busca.");
     return { skipped: "fila vazia" };
   }
   const terms = await store.getTerms();

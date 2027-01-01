@@ -64,7 +64,19 @@ async function notifyTeam(conv, status) {
   const text = title + ": " + (conv.name || "hotel") + (conv.number ? " (+" + conv.number + ")" : "") +
     (conv.resumo ? "\n\n" + conv.resumo : "") + (conv.decisor ? "\nQuem decide: " + conv.decisor : "") +
     (conv.proximo ? "\nPróximo passo: " + conv.proximo : "") + "\n\nAssuma pelo WhatsApp do chip. A IA saiu da conversa.";
-  try { const id = await evo.sendText(to, text, 1000); await store.wa.markOurs(id); } catch {}
+  // No máximo 1 aviso por número e 4 por dia, só das 8h às 21h, pra não encher o WhatsApp do chefe.
+  try {
+    const st = await store.wa.refillState();
+    const dia = require("../lib/sender.js").today();
+    const av = st.avisosTeam && st.avisosTeam.dia === dia ? st.avisosTeam : { dia, n: 0, nums: [] };
+    const todos = st.avisadosNums || [];
+    const num = String(conv.number || "");
+    const hora = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" }).format(new Date()));
+    if (num && todos.includes(num)) return;
+    if (av.n >= 4 || hora < 8 || hora >= 21) return;
+    const id = await evo.sendText(to, text, 1000); await store.wa.markOurs(id);
+    await store.wa.setRefillState({ ...(await store.wa.refillState()), avisosTeam: { dia, n: av.n + 1, nums: [...av.nums, num] }, avisadosNums: [...todos, num].slice(-500) });
+  } catch {}
 }
 
 // Pede a resposta à IA, envia e atualiza a conversa (usado no webhook e no "responder agora").
@@ -157,8 +169,8 @@ async function handle(msg) {
   if (!msg.id || !msg.number) return "sem dados";
   let key = await store.wa.keyForNumber(msg.number);
   const isTest = Boolean(key && key.startsWith("teste:"));
-  // Todos os números são atendidos, inclusive o da equipe (WA_IGNORE_TEAM=on volta a ignorar o número da equipe).
-  if (process.env.WA_IGNORE_TEAM === "on" && notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
+  // O número da equipe não é atendido pela IA (WA_IGNORE_TEAM=off volta a atender).
+  if (process.env.WA_IGNORE_TEAM !== "off" && notifyNumber() && msg.number === notifyNumber() && !isTest) return "número da equipe";
   if (!(await store.wa.firstTime(msg.id))) return "repetida";
   // Número que não contatamos: se for do outro sistema do mesmo chip, não é com a gente.
   if (!msg.fromMe && !msg.claimed && (!key || String(key).startsWith("in:"))) {
