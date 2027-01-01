@@ -81,8 +81,9 @@ async function step(store) {
     const lr = await up("/api/v1/jobs");
     const lj = await lr.json().catch(() => []);
     const jobs = (Array.isArray(lj) ? lj : (lj.jobs || []))
-      .filter(j => j && ID_RE.test(String(j.id)) && /^Auto · /.test(String(j.name || "")) && (j.status === "completed" || j.status === "done") && Number((j.summary || {}).places || 0) > 0 && !revistos.has(String(j.id)))
+      .filter(j => j && ID_RE.test(String(j.id)) && /^Auto · /.test(String(j.name || "")) && !/run|pend|queue|process|start/i.test(String(j.status || "")) && Number((j.summary || {}).places || 0) > 0 && !revistos.has(String(j.id)))
       .slice(0, 4);
+    if (!jobs.length && !st.garimpoFim) { const amostra = (Array.isArray(lj) ? lj : (lj.jobs || [])).slice(0, 3).map(j => (j && j.status) + "/" + ((j && j.summary) || {}).places).join(", "); await store.wa.log({ at: new Date().toISOString(), key: "auto-busca", name: "Garimpo: nada a revisar", result: "fila", detail: "status vistos: " + amostra }); await store.wa.setRefillState({ ...st, garimpoFim: Date.now() }); }
     if (jobs.length) {
       let added = 0;
       for (const j of jobs) {
