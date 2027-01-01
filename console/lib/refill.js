@@ -22,18 +22,22 @@ async function geocode(city) {
 // Coloca os resultados da busca na fila (mesmas regras do botão "colocar na fila").
 async function enqueue(store, leads) {
   const contacts = await store.getContacts();
+  const evo = require("./evolution.js");
+  let checks = 0;
   const items = [];
   for (const lead of leads) {
     if (!lead || typeof lead !== "object" || !shared.leadName(lead)) continue;
     if (/closed|fechad/i.test(String(lead.status || ""))) continue;
     const key = shared.leadKey(lead), target = shared.whatsappTarget(lead);
-    // Fixo entra também: muito hotel usa WhatsApp Business no fixo. O disparo confere
-    // se o número tem WhatsApp antes de enviar e pula sem gastar envio quando não tem.
     if (!target) continue;
     if (!shared.hotelTop(lead)) continue; // só hotel com experiência / high ticket
     const c = contacts[key];
     if (c && shared.CONTACTED_STATES.includes(c.state)) continue;
     if (await store.wa.alreadySent(target.number)) continue;
+    // Só entra na fila número que TEM WhatsApp (fixo com WhatsApp Business entra; fixo comum não).
+    if (checks >= 40) continue;
+    checks++;
+    try { if (!(await evo.whatsappNumber(target.number))) continue; } catch { continue; }
     items.push({ key, lead: { name: lead.name, title: lead.title, category: lead.category, categories: lead.categories, address: lead.address, city: lead.city, state: lead.state, description: lead.description, website: lead.website, phone: lead.phone, websitePhones: lead.websitePhones, socials: lead.socials, mapsUrl: lead.mapsUrl, dataId: lead.dataId, placeId: lead.placeId, rating: lead.rating != null ? lead.rating : lead.review_rating, reviews: lead.reviews != null ? lead.reviews : lead.review_count, priceRange: lead.priceRange || lead.price_range, latitude: lead.latitude, longitude: lead.longitude != null ? lead.longitude : lead.longtitude }, addedAt: new Date().toISOString(), auto: true });
   }
   return store.wa.queueAdd(items, false);
