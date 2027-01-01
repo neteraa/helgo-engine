@@ -76,10 +76,14 @@ async function step(store) {
   // Pula regiões esgotadas (última busca rendeu 0, há menos de 7 dias). Se todas estiverem secas, segue o rodízio normal.
   const secas = st.secas || {};
   const DESCANSO = 7 * 86400000;
+  const fresca = c => !(secas[c] && Date.now() - secas[c] < DESCANSO);
   let idx = (Number(cfg.ridx) || 0) % regions.length;
-  for (let i = 0; i < regions.length; i++) {
+  // Fila zerada é emergência: vai direto pra uma região perto de Itapeva que ainda não secou (busca larga rende rápido).
+  const pertoIdx = hotels === 0 ? regions.findIndex(c => fresca(c) && shared.hotelPerto({ city: c })) : -1;
+  if (pertoIdx >= 0) idx = pertoIdx;
+  else for (let i = 0; i < regions.length; i++) {
     const cand = regions[(idx + i) % regions.length];
-    if (!(secas[cand] && Date.now() - secas[cand] < DESCANSO)) { idx = (idx + i) % regions.length; break; }
+    if (fresca(cand)) { idx = (idx + i) % regions.length; break; }
   }
   const region = regions[idx];
   await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, ridx: idx + 1 } });
