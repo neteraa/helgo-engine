@@ -3,7 +3,7 @@
 // Roda a cada chamada do disparo (cron de 5 em 5 min). Só uma busca por vez.
 const shared = require("../shared.js");
 
-const PREMIUM = ["Itapeva, SP", "Capão Bonito, SP", "Itararé, SP", "Buri, SP", "Itaberá, SP", "Guapiara, SP", "Ribeirão Branco, SP", "Ribeirão Grande, SP", "Taquarivaí, SP", "Nova Campina, SP", "Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG"];
+const PREMIUM = ["Itapeva, SP", "Capão Bonito, SP", "Itararé, SP", "Buri, SP", "Itaberá, SP", "Guapiara, SP", "Ribeirão Branco, SP", "Ribeirão Grande, SP", "Taquarivaí, SP", "Nova Campina, SP", "Apiaí, SP", "Iporanga, SP", "Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG", "São Bento do Sapucaí, SP", "Gonçalves, MG", "Extrema, MG", "Cananéia, SP", "Ilha Comprida, SP", "Joanópolis, SP"];
 const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
 function engine() {
@@ -75,9 +75,13 @@ async function step(store) {
   await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, ridx: idx + 1 } });
   const g = await geocode(region);
   if (!g) return { refill: "não achei " + region };
-  const OLD = /^hotel, pousada, resort, hotel fazenda$/i;
+  const OLD = /^hotel, pousada, resort, hotel fazenda$|^resort, hotel fazenda, pousada de charme, eco resort, glamping$/i;
   const raw = String(cfg.keywords || "").trim();
-  const keywords = (raw && !OLD.test(raw) ? raw : "resort, hotel fazenda, pousada de charme, eco resort, glamping").split(",").map(k => k.trim()).filter(Boolean).slice(0, 5);
+  // Perto de Itapeva a rede é rala: busca larga (hotel, pousada...) e o filtro decide.
+  // Longe, já busca só o perfil high ticket pra não gastar tempo de motor com hotelzinho.
+  const perto = shared.hotelPerto({ city: region });
+  const padrao = perto ? "hotel, pousada, chalés, hotel fazenda, hospedagem" : "resort, hotel fazenda, pousada de charme, eco resort, glamping";
+  const keywords = (raw && !OLD.test(raw) ? raw : padrao).split(",").map(k => k.trim()).filter(Boolean).slice(0, 5);
   const payload = { keywords, lat: Number(g.lat.toFixed(5)), lon: Number(g.lon.toFixed(5)), radius_m: 40000, zoom: 15, lang: "pt-BR", enrich: true, max_minutes: 20, name: "Auto · " + keywords.join(", ") + " — " + region };
   const r = await up("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const data = await r.json().catch(() => ({}));

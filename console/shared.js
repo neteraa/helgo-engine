@@ -196,6 +196,14 @@
   // Filtro de hotel "high ticket": lugar com experiência (resort, hotel fazenda,
   // eco, trilha, spa, eventos...) e bem avaliado. Hotelzinho comum de cidade fica de fora.
   const RUIM = /camping|campismo|hostel|albergue|motel|pens[aã]o|dormit|quartos? para|kitnet|rep[uú]blica|econ[oô]mic|budget|pernoite|rodovi[aá]ria|\bposto\b|hospedaria|alojamento|casa de h[oó]spedes|flat\b|aluguel|temporada/;
+  // O lugar precisa SER hospedagem (pela categoria do Google ou, sem categoria, pelo nome).
+  // Sem isso, qualquer cadastro do Maps sem nota passava no filtro e a Aline mandava mensagem pra gente comum.
+  const HOSP = /hotel|hot[eé]is|pousada|resort|hospedagem|hospedaria|lodge|chal[eé]|glamping|villa|bangal|cabana|\bcabin\b|\binn\b|su[ií]tes?\b|apart[ -]?hotel|guest ?house|bed ?and ?breakfast|hostel|alberg|camping|motel|hospedar|lodging|hosped/;
+  function ehHospedagem(l) {
+    const cat = [l.category, Array.isArray(l.categories) ? l.categories.join(" ") : l.categories].filter(Boolean).join(" ").toLowerCase();
+    if (cat.trim()) return HOSP.test(cat);
+    return HOSP.test([l.name, l.title, l.description].filter(Boolean).join(" ").toLowerCase());
+  }
   const TOP = /resort|boutique|fazenda|\bspa\b|\beco|lodge|glamping|villa|vin[ií]cola|termas|thermas|chal[eé]|charme|trilha|cachoeira|aventura|ecoturismo|lago|serra|montanha|ref[uú]gio|luxo|premium|eventos|casamento|golf|rafting|c[aâ]nion|caverna|bangal|cabana|cabin|praia|beach|mirante|natureza|bosque|vale\b|cervejaria|haras|wellness|experi[eê]ncia/;
   // Itapeva: até ~70 km entra quase todo hotel/pousada decente; mais longe, só high ticket (gasto de combustível).
   const BASE = { lat: -23.982, lon: -48.876 };
@@ -217,6 +225,7 @@
     const l = lead || {};
     const t = [l.name, l.title, l.category, Array.isArray(l.categories) ? l.categories.join(" ") : l.categories, l.description].join(" ").toLowerCase();
     if (RUIM.test(t)) return false;
+    if (!ehHospedagem(l)) return false; // não é hospedagem: nem entra na fila, nem recebe mensagem
     const top = TOP.test(t);
     const nota = Number(l.rating != null ? l.rating : l.review_rating);
     const qtd = Number(l.reviews != null ? l.reviews : l.review_count);
