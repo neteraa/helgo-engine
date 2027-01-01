@@ -233,8 +233,9 @@
     if (hotelPerto(l)) return !(nota > 0) || nota >= 4.0; // perto: só tira motel/camping/hostel e mal avaliado
     if (/^\$$|^R\$$/.test(preco)) return false;
     if (nota > 0) {
-      if (nota < 4.5 || !(qtd >= 50)) return false;
-      return top || (nota >= 4.7 && qtd >= 300);
+      // Longe: hospedagem bem avaliada e com movimento (as regiões do rodízio já são destinos turísticos).
+      if (nota < 4.4 || !(qtd >= 30)) return false;
+      return top || nota >= 4.5;
     }
     return top;
   }

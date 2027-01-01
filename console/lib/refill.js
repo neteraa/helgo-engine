@@ -3,7 +3,7 @@
 // Roda a cada chamada do disparo (cron de 5 em 5 min). Só uma busca por vez.
 const shared = require("../shared.js");
 
-const PREMIUM = ["Itapeva, SP", "Capão Bonito, SP", "Itararé, SP", "Buri, SP", "Itaberá, SP", "Guapiara, SP", "Ribeirão Branco, SP", "Ribeirão Grande, SP", "Taquarivaí, SP", "Nova Campina, SP", "Apiaí, SP", "Iporanga, SP", "Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG", "São Bento do Sapucaí, SP", "Gonçalves, MG", "Extrema, MG", "Cananéia, SP", "Ilha Comprida, SP", "Joanópolis, SP"];
+const PREMIUM = ["Itapeva, SP", "Capão Bonito, SP", "Itararé, SP", "Buri, SP", "Itaberá, SP", "Guapiara, SP", "Ribeirão Branco, SP", "Ribeirão Grande, SP", "Taquarivaí, SP", "Nova Campina, SP", "Apiaí, SP", "Iporanga, SP", "Campos do Jordão, SP", "Ilhabela, SP", "Holambra, SP", "Serra Negra, SP", "Brotas, SP", "Socorro, SP", "Águas de Lindóia, SP", "Atibaia, SP", "São Luiz do Paraitinga, SP", "Ubatuba, SP", "Botucatu, SP", "Avaré, SP", "Tibagi, PR", "Morretes, PR", "Ibiúna, SP", "São Roque, SP", "Itu, SP", "Bragança Paulista, SP", "Santo Antônio do Pinhal, SP", "Cunha, SP", "Paraty, RJ", "Monte Verde, MG", "São Bento do Sapucaí, SP", "Gonçalves, MG", "Extrema, MG", "Cananéia, SP", "Ilha Comprida, SP", "Joanópolis, SP", "São Sebastião, SP", "Caraguatatuba, SP", "Ilhabela Norte, SP", "Bertioga, SP", "Juquehy, SP", "Maresias, SP", "Pirenópolis, GO", "Tiradentes, MG", "São Thomé das Letras, MG", "Carrancas, MG", "Aiuruoca, MG", "Visconde de Mauá, RJ", "Penedo, RJ", "Itatiaia, RJ", "Petrópolis, RJ", "Teresópolis, RJ", "Búzios, RJ", "Angra dos Reis, RJ", "Ilha Grande, RJ", "Lençóis Paulista, SP", "Analândia, SP", "São Pedro, SP", "Águas de São Pedro, SP", "Avaré Represa, SP", "Piraju, SP", "Fartura, SP", "Carlópolis, PR", "Jaguariaíva, PR", "Tibagi Cânion, PR", "Prudentópolis, PR", "Lapa, PR", "Antonina, PR", "Guaratuba, PR", "Ilha do Mel, PR", "Urubici, SC", "Urupema, SC", "Bom Jardim da Serra, SC", "Gramado, RS", "Canela, RS", "Nova Petrópolis, RS", "Bonito, MS", "Chapada dos Veadeiros, GO", "Alto Paraíso de Goiás, GO", "Poços de Caldas, MG", "Caxambu, MG", "São Lourenço, MG", "Lindóia, SP", "Amparo, SP", "Pedreira, SP", "Cabreúva, SP", "Salesópolis, SP", "Paranapiacaba, SP", "Juquitiba, SP", "Sete Barras, SP", "Iguape, SP", "Peruíbe, SP"];
 const ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 
 function engine() {
@@ -27,7 +27,9 @@ async function enqueue(store, leads) {
     if (!lead || typeof lead !== "object" || !shared.leadName(lead)) continue;
     if (/closed|fechad/i.test(String(lead.status || ""))) continue;
     const key = shared.leadKey(lead), target = shared.whatsappTarget(lead);
-    if (!target || target.landline) continue;
+    // Fixo entra também: muito hotel usa WhatsApp Business no fixo. O disparo confere
+    // se o número tem WhatsApp antes de enviar e pula sem gastar envio quando não tem.
+    if (!target) continue;
     if (!shared.hotelTop(lead)) continue; // só hotel com experiência / high ticket
     const c = contacts[key];
     if (c && shared.CONTACTED_STATES.includes(c.state)) continue;
@@ -61,7 +63,7 @@ async function step(store) {
     // Região que não rendeu nada entra em descanso de 7 dias, pro rodízio não ficar preso em cidade esgotada.
     const secas = { ...(st.secas || {}) };
     if (added === 0) secas[st.region] = Date.now(); else delete secas[st.region];
-    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status }, secas });
+    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status }, secas, revistos: st.revistos || [] });
     await store.wa.log({ at: new Date().toISOString(), key: "auto-busca", name: "Busca automática: " + st.region, result: "fila", detail: added + " hotéis novos na fila" });
     return { refill: "fila +" + added + " (" + st.region + ")" };
   }
@@ -71,6 +73,28 @@ async function step(store) {
   // Conta só hotel high ticket (os comuns saem da fila sem envio). Busca até ter pelo menos 100 na fila.
   const hotels = queue.filter(q => q.campaign !== "ugc" && shared.hotelTop(q.lead)).length;
   if (hotels >= Math.max(cfg.min || 20, 100)) return null;
+
+  // 2a) Garimpo das buscas antigas: o motor guarda os resultados de todas as buscas automáticas.
+  // Com o filtro novo (fixo liberado), muita coisa que foi barrada antes agora entra. Revisa até 4 por rodada.
+  const revistos = new Set(Array.isArray(st.revistos) ? st.revistos : []);
+  try {
+    const lr = await up("/api/v1/jobs");
+    const lj = await lr.json().catch(() => []);
+    const jobs = (Array.isArray(lj) ? lj : (lj.jobs || []))
+      .filter(j => j && ID_RE.test(String(j.id)) && /^Auto · /.test(String(j.name || "")) && (j.status === "completed" || j.status === "done") && Number((j.summary || {}).places || 0) > 0 && !revistos.has(String(j.id)))
+      .slice(0, 4);
+    if (jobs.length) {
+      let added = 0;
+      for (const j of jobs) {
+        const d = await (await up("/api/v1/jobs/" + encodeURIComponent(j.id) + "/download?format=json")).json().catch(() => []);
+        added += await enqueue(store, Array.isArray(d) ? d : (d.leads || d.results || []));
+        revistos.add(String(j.id));
+      }
+      await store.wa.setRefillState({ ...st, revistos: [...revistos].slice(-800) });
+      await store.wa.log({ at: new Date().toISOString(), key: "auto-busca", name: "Garimpo de buscas antigas (" + jobs.length + ")", result: "fila", detail: added + " hotéis novos na fila" });
+      return { refill: "garimpo +" + added };
+    }
+  } catch (e) { /* segue pro rodízio normal */ }
   // Destinos com hotel de experiência primeiro (turismo, serra, eco, resort), depois as regiões do painel.
   const regions = [...new Set([...PREMIUM, ...cfg.regions])];
   // Pula regiões esgotadas (última busca rendeu 0, há menos de 7 dias). Se todas estiverem secas, segue o rodízio normal.
@@ -100,7 +124,7 @@ async function step(store) {
   const r = await up("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok || !data.id) return { refill: "motor recusou a busca" };
-  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last, secas });
+  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last, secas, revistos: [...revistos].slice(-800) });
   return { refill: "nova busca: " + region };
 }
 
