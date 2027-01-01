@@ -58,7 +58,10 @@ async function step(store) {
       const d = await (await up("/api/v1/jobs/" + encodeURIComponent(st.jobId) + "/download?format=json")).json().catch(() => []);
       added = await enqueue(store, Array.isArray(d) ? d : (d.leads || d.results || []));
     }
-    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status } });
+    // Região que não rendeu nada entra em descanso de 7 dias, pro rodízio não ficar preso em cidade esgotada.
+    const secas = { ...(st.secas || {}) };
+    if (added === 0) secas[st.region] = Date.now(); else delete secas[st.region];
+    await store.wa.setRefillState({ last: { region: st.region, added, at: new Date().toISOString(), status }, secas });
     await store.wa.log({ at: new Date().toISOString(), key: "auto-busca", name: "Busca automática: " + st.region, result: "fila", detail: added + " hotéis novos na fila" });
     return { refill: "fila +" + added + " (" + st.region + ")" };
   }
@@ -70,7 +73,14 @@ async function step(store) {
   if (hotels >= Math.max(cfg.min || 20, 100)) return null;
   // Destinos com hotel de experiência primeiro (turismo, serra, eco, resort), depois as regiões do painel.
   const regions = [...new Set([...PREMIUM, ...cfg.regions])];
-  const idx = (Number(cfg.ridx) || 0) % regions.length;
+  // Pula regiões esgotadas (última busca rendeu 0, há menos de 7 dias). Se todas estiverem secas, segue o rodízio normal.
+  const secas = st.secas || {};
+  const DESCANSO = 7 * 86400000;
+  let idx = (Number(cfg.ridx) || 0) % regions.length;
+  for (let i = 0; i < regions.length; i++) {
+    const cand = regions[(idx + i) % regions.length];
+    if (!(secas[cand] && Date.now() - secas[cand] < DESCANSO)) { idx = (idx + i) % regions.length; break; }
+  }
   const region = regions[idx];
   await store.wa.setCfgOverrides({ ...ov, autoRefill: { ...cfg, ridx: idx + 1 } });
   const g = await geocode(region);
@@ -86,7 +96,7 @@ async function step(store) {
   const r = await up("/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok || !data.id) return { refill: "motor recusou a busca" };
-  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last });
+  await store.wa.setRefillState({ jobId: String(data.id), region, startedAt: Date.now(), last: st.last, secas });
   return { refill: "nova busca: " + region };
 }
 
